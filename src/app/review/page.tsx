@@ -1,5 +1,6 @@
 import { frequentCategories, getContext } from "@/lib/server/context";
 import { reparsePending } from "@/lib/server/reparse";
+import { backfillRanks } from "@/lib/server/ranks";
 import { adminClient } from "@/lib/supabase/admin";
 import { Shell } from "../ui/Shell";
 import { IconCheckCircle, IconSparkle } from "../ui/Icons";
@@ -18,6 +19,11 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const flash = await searchParams;
   const { db, uid, profile, categories, households, projects, trips, pendingCount } = await getContext();
   await reparsePending(adminClient(), uid, profile?.base_currency ?? "SGD").catch((e) => console.error("reparsePending", e));
+  // Older waiting spends get the AI's category ranking once (bounded so the page never hangs).
+  await Promise.race([
+    backfillRanks(adminClient(), uid).catch((e) => console.error("backfillRanks", e)),
+    new Promise((r) => setTimeout(r, 9000)),
+  ]);
   const { data } = await db
     .from("transactions")
     .select("*, source_emails(subject, from_address, body_text), shared_shares(person_name, amount, settled_at)")
