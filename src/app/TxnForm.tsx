@@ -1,6 +1,5 @@
 import { saveTransaction } from "./actions";
 import { DateRange } from "./ui/DateRange";
-import { Segmented } from "./ui/Segmented";
 import { isHouseholdUtility } from "@/lib/pipeline/categorize";
 import { money, sgtDateTime, toLocalInput } from "@/lib/format";
 import { tripDates } from "@/lib/server/trips";
@@ -70,6 +69,14 @@ function suggestionSource(classifier: string | null, confidence: number | null):
   return "Suggested";
 }
 
+/** Apple system colours per category, for the round icon (Wallet-style). */
+const CAT_COLORS: Record<string, string> = {
+  Food: "#FF9500", Groceries: "#34C759", Transport: "#007AFF", Shopping: "#FF2D55", Bills: "#5AC8FA",
+  Subscription: "#5856D6", Health: "#FF3B30", House: "#A2845E", Travel: "#32ADE6", Hotels: "#AF52DE",
+  Clothes: "#FF6482", Entertainment: "#BF5AF2", Invest: "#30B0C7", Work: "#8E8E93", Giving: "#FF375F", Other: "#8E8E93",
+};
+const monoColor = (cat?: string | null) => (cat && CAT_COLORS[cat]) || "#8E8E93";
+
 /** One captured spend: review card, edit form, or manual entry. */
 export function TxnForm({
   txn, categories, households, projects = [], trips = [], returnTo, mode,
@@ -95,140 +102,141 @@ export function TxnForm({
   const allocation = utilityHint ? "household" : txn?.allocation === "shared" ? "personal" : txn?.allocation ?? "personal";
   const pot = utilityHint ? "bills" : txn?.household_pot ?? defaultPot(catName, openProjects.length > 0);
 
+  const suggested = mode === "review" && !!txn?.category_id && txn.classifier !== "manual";
+  const sel = (name: string, value: string, options: { value: string; label: string }[], extra?: React.ReactNode) => (
+    <select name={name} defaultValue={value}>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      {extra}
+    </select>
+  );
+
   return (
     <form action={saveTransaction} className="review">
       <input type="hidden" name="id" value={txn?.id ?? ""} />
       <input type="hidden" name="return_to" value={returnTo} />
 
       {txn && (
-        <div className="top">
-          <div style={{ minWidth: 0 }}>
-            <div className="merchant">{txn.merchant ?? txn.merchant_raw ?? "Unknown merchant"}</div>
-            <div className="meta">
-              {[
-                sgtDateTime(txn.occurred_at),
-                txn.payment_method,
-                txn.description?.startsWith("Received ") ? txn.description.split(" · ")[0] : null,
-                personHint ? "to a person" : null,
-              ].filter(Boolean).join(" · ")}
+        <header className="tx-hero">
+          <div className="tx-mono" aria-hidden="true" style={{ background: monoColor(txn.allocation === "giving" ? "Giving" : catName) }}>{(txn.merchant ?? txn.merchant_raw ?? "?").trim().charAt(0).toUpperCase()}</div>
+          <div className="tx-merchant">{txn.merchant ?? txn.merchant_raw ?? "Unknown merchant"}</div>
+          <div className={`tx-amount${amountSigned < 0 ? " good" : ""}`}>{money(amountSigned, txn.currency)}</div>
+          {showConv && <div className="tx-conv">{money(txn.base_amount ?? null, txn.base_currency)}</div>}
+          <div className="tx-meta">
+            {[
+              sgtDateTime(txn.occurred_at),
+              txn.payment_method,
+              txn.description?.startsWith("Received ") ? txn.description.split(" · ")[0] : null,
+              personHint ? "to a person" : null,
+            ].filter(Boolean).join(" · ")}
+          </div>
+          {(txn.kind === "refund" || txn.kind === "investment" || txn.needs_manual_amount) && (
+            <div className="tx-pills">
+              {txn.kind === "refund" && <span className="pill good">Refund</span>}
+              {txn.kind === "investment" && <span className="pill tint">Investment</span>}
+              {txn.needs_manual_amount && <span className="pill warn">Check amount</span>}
             </div>
-            {(txn.kind === "refund" || txn.kind === "investment" || txn.needs_manual_amount) && (
-              <div className="meta pills">
-                {txn.kind === "refund" && <span className="pill good">Refund</span>}
-                {txn.kind === "investment" && <span className="pill tint">Investment</span>}
-                {txn.needs_manual_amount && <span className="pill warn">Check amount</span>}
-              </div>
-            )}
-          </div>
-          <div className="amount">
-            <span className={amountSigned < 0 ? "good" : undefined}>{money(amountSigned, txn.currency)}</span>
-            {showConv && <span className="conv">{money(txn.base_amount ?? null, txn.base_currency)}</span>}
-          </div>
-        </div>
+          )}
+        </header>
       )}
 
-      <div className="block">
-        <div className="lbl opt">Allocation</div>
-        <div className="seg-five"><Segmented name="allocation" value={allocation} options={ALLOCATIONS} /></div>
-      </div>
+      <div className="igroup">
+        <label className="irow"><span className="irow-label">Allocation</span>
+          <span className="irow-value">{sel("allocation", allocation, ALLOCATIONS)}</span></label>
 
-      <div className="block when-work">
-        <div className="lbl">Claim status</div>
-        <Segmented name="claim_status" value={txn?.claim_status ?? "to_claim"} options={[
-          { value: "to_claim", label: "To claim" }, { value: "submitted", label: "Submitted" }, { value: "reimbursed", label: "Reimbursed" },
-        ]} />
-      </div>
-      <div className="block when-giving">
-        <div className="lbl opt">Giving</div>
-        <Segmented name="giving_kind" value={txn?.giving_kind ?? "adhoc"} options={[
-          { value: "parents", label: "Parents" }, { value: "regular", label: "Regular" }, { value: "adhoc", label: "Ad hoc" },
-        ]} />
-      </div>
-      <div className="block when-household">
-        {households.length > 1 && (
-          <label className="field" style={{ marginBottom: 12 }}><span>Household</span>
-            <select name="household_id" defaultValue={txn?.household_id ?? households[0]?.id ?? ""}>
-              {households.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-            </select>
-          </label>
-        )}
-        {households.length === 1 && <input type="hidden" name="household_id" value={households[0]!.id} />}
-        {households.length === 0 && <div className="small bad">Create a household in Settings first.</div>}
-        <div className="lbl opt">Household pot</div>
-        <Segmented name="household_pot" value={pot} options={[
-          { value: "allowance", label: "Allowance" }, { value: "bills", label: "Bills" }, { value: "project", label: "Project" },
-        ]} />
-        <div className="when-project" style={{ marginTop: 12 }}>
-          <label className="field"><span>Project</span>
-            <select name="project_id" defaultValue={txn?.project_id ?? openProjects[0]?.id ?? "__new"}>
-              {openProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              <option value="__new">+ New project…</option>
-            </select>
-          </label>
-          <input name="new_project_name" placeholder="New project name, e.g. Renovation 2026" maxLength={80} className="when-newproject" style={{ marginTop: 8 }} aria-label="New project name" />
+        <div className="when-work">
+          <label className="irow"><span className="irow-label">Claim</span>
+            <span className="irow-value">{sel("claim_status", txn?.claim_status ?? "to_claim", [
+              { value: "to_claim", label: "To claim" }, { value: "submitted", label: "Submitted" }, { value: "reimbursed", label: "Reimbursed" },
+            ])}</span></label>
         </div>
-      </div>
-      <div className="block when-trip-alloc">
-        <label className="field"><span>Trip</span>
-          <select name="trip_id" defaultValue={txn?.trip_id ?? ""}>
-            <option value="">{trips.length ? "Choose a trip…" : "No trips yet"}</option>
-            {tripOptions(trips, txn?.occurred_at, txn?.trip_id).map((t) => (
-              <option key={t.id} value={t.id}>{t.name} · {tripDates(t)}{t.kind === "business" ? " · Business" : ""}</option>
-            ))}
-            <option value="__new">+ New trip…</option>
-          </select>
-        </label>
-        <div className="when-newtrip" style={{ marginTop: 8 }}>
-          <input name="new_trip_name" placeholder="Trip name, e.g. Italy" maxLength={80} aria-label="New trip name" />
-          <div className="when-trip-only" style={{ marginTop: 8 }}>
-            <Segmented name="new_trip_kind" value="personal" options={[{ value: "personal", label: "Personal trip" }, { value: "business", label: "Business trip" }]} />
-          </div>
-          <div style={{ marginTop: 8 }}>
-            <DateRange startName="new_trip_start" endName="new_trip_end" near={sgtDay(txn?.occurred_at)} />
+
+        <div className="when-giving">
+          <label className="irow"><span className="irow-label">Giving</span>
+            <span className="irow-value">{sel("giving_kind", txn?.giving_kind ?? "adhoc", [
+              { value: "parents", label: "Parents" }, { value: "regular", label: "Regular" }, { value: "adhoc", label: "Ad hoc" },
+            ])}</span></label>
+        </div>
+
+        <div className="when-household">
+          {households.length > 1 && (
+            <label className="irow"><span className="irow-label">Household</span>
+              <span className="irow-value">{sel("household_id", txn?.household_id ?? households[0]?.id ?? "", households.map((h) => ({ value: h.id, label: h.name })))}</span></label>
+          )}
+          {households.length === 1 && <input type="hidden" name="household_id" value={households[0]!.id} />}
+          {households.length === 0 && <div className="irow"><span className="irow-label bad">No household yet</span></div>}
+          <label className="irow"><span className="irow-label">Pot</span>
+            <span className="irow-value">{sel("household_pot", pot, [
+              { value: "allowance", label: "Allowance" }, { value: "bills", label: "Bills" }, { value: "project", label: "Project" },
+            ])}</span></label>
+          <div className="when-project">
+            <label className="irow"><span className="irow-label">Project</span>
+              <span className="irow-value">{sel("project_id", txn?.project_id ?? openProjects[0]?.id ?? "__new",
+                openProjects.map((p) => ({ value: p.id, label: p.name })), <option value="__new">New project…</option>)}</span></label>
+            <label className="irow when-newproject"><span className="irow-label">Name</span>
+              <span className="irow-value"><input name="new_project_name" placeholder="Renovation 2026" maxLength={80} aria-label="New project name" /></span></label>
           </div>
         </div>
-        <div className="when-trip" style={{ marginTop: 10 }}>
-          <Segmented name="trip_bucket" value={txn?.trip_bucket ?? "daily"} options={[
-            { value: "daily", label: "Daily" }, { value: "transport", label: "Transport" }, { value: "hotels", label: "Hotels" },
-          ]} />
+
+        <div className="when-trip-alloc">
+          <label className="irow"><span className="irow-label">Trip</span>
+            <span className="irow-value">
+              <select name="trip_id" defaultValue={txn?.trip_id ?? ""}>
+                <option value="">{trips.length ? "Choose" : "None"}</option>
+                {tripOptions(trips, txn?.occurred_at, txn?.trip_id).map((t) => (
+                  <option key={t.id} value={t.id}>{t.name} · {tripDates(t)}{t.kind === "business" ? " · Business" : ""}</option>
+                ))}
+                <option value="__new">New trip…</option>
+              </select>
+            </span></label>
+          <div className="when-newtrip">
+            <label className="irow"><span className="irow-label">Name</span>
+              <span className="irow-value"><input name="new_trip_name" placeholder="Italy" maxLength={80} aria-label="New trip name" /></span></label>
+            <label className="irow when-trip-only"><span className="irow-label">Type</span>
+              <span className="irow-value">{sel("new_trip_kind", "personal", [{ value: "personal", label: "Personal" }, { value: "business", label: "Business" }])}</span></label>
+            <div className="irow-block"><DateRange startName="new_trip_start" endName="new_trip_end" near={sgtDay(txn?.occurred_at)} /></div>
+          </div>
+          <div className="when-trip">
+            <label className="irow"><span className="irow-label">Spent on</span>
+              <span className="irow-value">{sel("trip_bucket", txn?.trip_bucket ?? "daily", [
+                { value: "daily", label: "Daily" }, { value: "transport", label: "Transport" }, { value: "hotels", label: "Hotels" },
+              ])}</span></label>
+          </div>
+        </div>
+
+        <div className="when-not-giving">
+          <label className="irow"><span className="irow-label">Category</span>
+            <span className="irow-value">
+              {suggested && <span className="sparkle" title={suggestionSource(txn!.classifier, confidence)} aria-label="Suggested">✦</span>}
+              <select name="category_id" defaultValue={txn?.category_id ?? ""}>
+                <option value="">None</option>
+                {categories.filter((c) => c.name !== "Giving").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </span></label>
         </div>
       </div>
 
-      <div className="block when-not-giving">
-        <div className="lbl opt">Category</div>
-        <div className="chips">
-          {categories.filter((c) => c.name !== "Giving").map((c) => (
-            <label key={c.id} data-suggested={mode === "review" && txn?.category_id === c.id && txn.classifier !== "manual" ? "" : undefined}
-              title={mode === "review" && txn?.category_id === c.id ? suggestionSource(txn.classifier, confidence) : undefined}>
-              <input type="radio" name="category_id" value={c.id} defaultChecked={txn?.category_id === c.id} />
-              <span>{c.name}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <details open={mode !== "review" || !!txn?.needs_manual_amount}>
-        <summary>{mode === "new" ? "Details" : "More details"}</summary>
-        <div className="fields">
-          <label className="field"><span>Merchant</span><input name="merchant" defaultValue={txn?.merchant ?? ""} required /></label>
-          <label className="field"><span>Amount</span><input name="amount" type="number" inputMode="decimal" step="0.01" min="0" defaultValue={txn ? Number(txn.amount) : ""} required /></label>
-          <label className="field"><span>Currency</span><input name="currency" defaultValue={txn?.currency ?? "SGD"} pattern="[A-Z]{3}" maxLength={3} required /></label>
-          <label className="field"><span>Date and time</span><input name="occurred_at" type="datetime-local" defaultValue={toLocalInput(txn?.occurred_at ?? new Date().toISOString())} required /></label>
-          <label className="field"><span>Type</span>
-            <select name="kind" defaultValue={txn?.kind ?? "spend"}>
-              <option value="spend">Spend</option>
-              <option value="refund">Refund</option>
-              <option value="investment">Investment</option>
-              <option value="transfer">Transfer (not spending)</option>
-              <option value="card_payment">Card payment (not spending)</option>
-              <option value="income">Income</option>
-            </select>
-          </label>
-          <label className="field"><span>Note</span><input name="description" defaultValue={txn?.description ?? ""} maxLength={500} /></label>
+      <details className="igroup-more" open={mode !== "review" || !!txn?.needs_manual_amount}>
+        <summary>{mode === "new" ? "Details" : "Details"}</summary>
+        <div className="igroup">
+          <label className="irow"><span className="irow-label">Merchant</span>
+            <span className="irow-value"><input name="merchant" defaultValue={txn?.merchant ?? ""} required /></span></label>
+          <label className="irow"><span className="irow-label">Amount</span>
+            <span className="irow-value"><input name="amount" type="number" inputMode="decimal" step="0.01" min="0" defaultValue={txn ? Number(txn.amount) : ""} required /></span></label>
+          <label className="irow"><span className="irow-label">Currency</span>
+            <span className="irow-value"><input name="currency" defaultValue={txn?.currency ?? "SGD"} pattern="[A-Z]{3}" maxLength={3} required /></span></label>
+          <label className="irow"><span className="irow-label">Date</span>
+            <span className="irow-value"><input name="occurred_at" type="datetime-local" defaultValue={toLocalInput(txn?.occurred_at ?? new Date().toISOString())} required /></span></label>
+          <label className="irow"><span className="irow-label">Type</span>
+            <span className="irow-value">{sel("kind", txn?.kind ?? "spend", [
+              { value: "spend", label: "Spend" }, { value: "refund", label: "Refund" }, { value: "investment", label: "Investment" },
+              { value: "transfer", label: "Transfer" }, { value: "card_payment", label: "Card payment" }, { value: "income", label: "Income" },
+            ])}</span></label>
+          <label className="irow"><span className="irow-label">Note</span>
+            <span className="irow-value"><input name="description" defaultValue={txn?.description ?? ""} maxLength={500} placeholder="Optional" /></span></label>
         </div>
         {txn?.source_emails && (
-          <details style={{ marginTop: 12 }}>
-            <summary>Show original email</summary>
+          <details className="igroup-email">
+            <summary>Original email</summary>
             <div className="small muted">{txn.source_emails.from_address} · {txn.source_emails.subject}</div>
             <pre className="email">{txn.source_emails.body_text.slice(0, 3000)}</pre>
           </details>
