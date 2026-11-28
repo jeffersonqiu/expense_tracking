@@ -1,7 +1,7 @@
 import { getContext } from "@/lib/server/context";
 import { reparsePending } from "@/lib/server/reparse";
 import { adminClient } from "@/lib/supabase/admin";
-import { Shell, Header } from "../ui/Shell";
+import { Shell } from "../ui/Shell";
 import { IconCheckCircle, IconSparkle } from "../ui/Icons";
 import { Toast } from "../ui/Toast";
 import { TxnForm, type TxnRow } from "../TxnForm";
@@ -40,17 +40,16 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   );
   return (
     <Shell active="review" pending={pendingCount}>
-      <Header title="Review" sub={pendingCount > 0 ? `${pendingCount} to go · oldest first` : undefined}>
-        {rows.some((r) => !r.category_id && r.kind !== "transfer") && (
-          <form action={suggestCategories}><button className="btn"><IconSparkle />Suggest categories</button></form>
-        )}
-      </Header>
       <Flash error={flash.error} ok={flash.ok} />
       {doneRow && (
         <Toast key={doneRow.id} message={`${doneRow.status === "confirmed" ? "Accepted" : "Rejected"} · ${doneRow.merchant ?? "spend"}`} undoId={doneRow.id} />
       )}
       <ReviewQueue
         empty={empty}
+        total={pendingCount}
+        action={rows.some((r) => !r.category_id && r.kind !== "transfer") ? (
+          <form action={suggestCategories}><button className="btn icon plain" aria-label="Suggest categories" title="Suggest categories"><IconSparkle /></button></form>
+        ) : undefined}
         recent={(recent ?? []).map((r) => ({ id: r.id, merchant: r.merchant ?? "Spend", amount: money(r.amount, r.currency), status: r.status as "confirmed" | "rejected" }))}
         items={rows.map((t) => ({
           id: t.id,

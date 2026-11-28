@@ -105,14 +105,20 @@ export function TxnForm({
           <div style={{ minWidth: 0 }}>
             <div className="merchant">{txn.merchant ?? txn.merchant_raw ?? "Unknown merchant"}</div>
             <div className="meta">
-              <span>{sgtDateTime(txn.occurred_at)}</span>
-              {txn.payment_method && <span>{txn.payment_method}</span>}
-              {txn.description?.startsWith("Received ") && <span>{txn.description.split(" · ")[0]}</span>}
-              {txn.kind === "refund" && <span className="pill good">Refund</span>}
-              {txn.kind === "investment" && <span className="pill tint">Investment</span>}
-              {txn.needs_manual_amount && <span className="pill warn">Check amount</span>}
-              {personHint && <span className="pill">Paid to a person</span>}
+              {[
+                sgtDateTime(txn.occurred_at),
+                txn.payment_method,
+                txn.description?.startsWith("Received ") ? txn.description.split(" · ")[0] : null,
+                personHint ? "to a person" : null,
+              ].filter(Boolean).join(" · ")}
             </div>
+            {(txn.kind === "refund" || txn.kind === "investment" || txn.needs_manual_amount) && (
+              <div className="meta pills">
+                {txn.kind === "refund" && <span className="pill good">Refund</span>}
+                {txn.kind === "investment" && <span className="pill tint">Investment</span>}
+                {txn.needs_manual_amount && <span className="pill warn">Check amount</span>}
+              </div>
+            )}
           </div>
           <div className="amount">
             <span className={amountSigned < 0 ? "good" : undefined}>{money(amountSigned, txn.currency)}</span>
@@ -122,9 +128,8 @@ export function TxnForm({
       )}
 
       <div className="block">
-        <div className="lbl">Allocation</div>
+        <div className="lbl opt">Allocation</div>
         <div className="seg-five"><Segmented name="allocation" value={allocation} options={ALLOCATIONS} /></div>
-        {utilityHint && <div className="small faint hint-household" style={{ marginTop: 6 }}>Looks like a household utility bill</div>}
       </div>
 
       <div className="block when-work">
@@ -134,7 +139,7 @@ export function TxnForm({
         ]} />
       </div>
       <div className="block when-giving">
-        <div className="lbl">Giving</div>
+        <div className="lbl opt">Giving</div>
         <Segmented name="giving_kind" value={txn?.giving_kind ?? "adhoc"} options={[
           { value: "parents", label: "Parents" }, { value: "regular", label: "Regular" }, { value: "adhoc", label: "Ad hoc" },
         ]} />
@@ -149,7 +154,7 @@ export function TxnForm({
         )}
         {households.length === 1 && <input type="hidden" name="household_id" value={households[0]!.id} />}
         {households.length === 0 && <div className="small bad">Create a household in Settings first.</div>}
-        <div className="lbl">Household pot</div>
+        <div className="lbl opt">Household pot</div>
         <Segmented name="household_pot" value={pot} options={[
           { value: "allowance", label: "Allowance" }, { value: "bills", label: "Bills" }, { value: "project", label: "Project" },
         ]} />
@@ -190,13 +195,11 @@ export function TxnForm({
       </div>
 
       <div className="block when-not-giving">
-        <div className="lbl" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-          <span>Category</span>
-          {mode === "review" && txn?.category_id && <span className="faint">{suggestionSource(txn.classifier, confidence)}</span>}
-        </div>
+        <div className="lbl opt">Category</div>
         <div className="chips">
           {categories.filter((c) => c.name !== "Giving").map((c) => (
-            <label key={c.id}>
+            <label key={c.id} data-suggested={mode === "review" && txn?.category_id === c.id && txn.classifier !== "manual" ? "" : undefined}
+              title={mode === "review" && txn?.category_id === c.id ? suggestionSource(txn.classifier, confidence) : undefined}>
               <input type="radio" name="category_id" value={c.id} defaultChecked={txn?.category_id === c.id} />
               <span>{c.name}</span>
             </label>
@@ -235,7 +238,6 @@ export function TxnForm({
       <div className="actions">
         {mode === "review" ? (
           <>
-            <div className="opts" />
             <div className="go">
               <button className="btn destructive" name="decision" value="reject" formNoValidate>Reject</button>
               <button className="btn primary" name="decision" value="accept">Accept</button>

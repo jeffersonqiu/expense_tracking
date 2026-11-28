@@ -501,3 +501,54 @@ form:has(input[name="allocation"][value="giving"]:checked) .when-giving { displa
 form:has(input[name="allocation"][value="giving"]:checked) .when-not-giving { display: none; }
 .hint-household { display: none; }
 form:has(input[name="allocation"][value="household"]:checked) .hint-household { display: block; }
+
+/* ===== Review focus mode ===== */
+.focus-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 12px; }
+.focus-head h1 { font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em; margin: 0; }
+.focus-head .sub { color: var(--label-2); margin-top: 4px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.focus-tools { display: flex; align-items: center; gap: 4px; }
+.focus-tools form { margin: 0; }
+.focus-tools .btn.icon { color: var(--tint); }
+.focus-tools svg { width: 20px; height: 20px; }
+.focus-progress { height: 3px; border-radius: 2px; background: var(--fill); overflow: hidden; margin-bottom: 16px; }
+.focus-progress > div { height: 100%; background: var(--tint); border-radius: 2px; transition: width 0.3s ease; }
+.focus .queue-item { animation: card-in 0.22s ease; }
+@keyframes card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Card: tight type scale on an 8pt grid */
+.focus .review { padding: 16px; border-radius: 16px; margin-bottom: 0; }
+.focus .review .top { gap: 12px; }
+.focus .review .merchant { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus .review .meta { font-size: 13px; margin-top: 4px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus .review .meta.pills { display: flex; gap: 6px; margin-top: 8px; }
+.focus .review .amount { font-size: 28px; line-height: 1.1; }
+.focus .review .block { margin-top: 16px; }
+.focus .review .block > .lbl.opt { display: none; }
+
+/* Compact category chips sized to their label */
+.focus .review .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.focus .review .chips span { display: inline-block; padding: 8px 14px; font-size: 15px; line-height: 20px; border-radius: 18px; white-space: nowrap; overflow: visible; }
+.focus .review .chips label[data-suggested] span::before { content: "✦"; font-size: 11px; margin-right: 6px; vertical-align: 1px; opacity: 0.85; }
+
+/* Decision bar stays in thumb reach, above the tab bar */
+.focus .review .actions {
+  position: sticky; bottom: 12px; z-index: 3;
+  margin: 16px -16px -16px; padding: 12px 16px; border-top: 0.5px solid var(--sep);
+  background: var(--card); border-radius: 0 0 16px 16px;
+  display: flex; flex-direction: row; align-items: stretch;
+}
+.focus .review .actions .go { display: flex; gap: 12px; width: 100%; margin: 0; }
+.focus .review .actions .go .btn { flex: 1; min-height: 48px; font-size: 17px; font-weight: 600; }
+@media (max-width: 860px) {
+  .focus .review .actions { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .focus-head { margin-top: 4px; }
+}
+
+/* Undo message sits above the decision bar, never over it */
+.focus-toast { bottom: 100px; }
+@media (max-width: 860px) { .focus-toast { bottom: calc(76px + 84px + env(safe-area-inset-bottom)); } }
+.undo-btn { position: relative; }
+.focus-head { align-items: flex-start; }
+.focus-tools { margin-top: 6px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast { background: rgba(72, 72, 76, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); } }
+:root[data-theme="dark"] .toast { background: rgba(72, 72, 76, 0.96); }
