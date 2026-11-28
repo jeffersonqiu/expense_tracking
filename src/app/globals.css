@@ -612,3 +612,21 @@ form:has(select[name="allocation"] option[value="trip"]:checked) .irow.when-trip
   .focus .queue-item .review .actions { bottom: calc(57px + env(safe-area-inset-bottom)); border-bottom: 0; padding-bottom: 12px; }
   .focus-toast { bottom: calc(57px + 82px + env(safe-area-inset-bottom)); }
 }
+form:has(select[name="allocation"] option[value="investment"]:checked) .when-not-giving { display: none; }
+
+/* Category quick picks inside the grouped list */
+.irow-stack { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 12px; padding-bottom: 12px; cursor: default; }
+.irow-stack:active { background: none; }
+.qpick-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.qchip {
+  position: relative; appearance: none; border: 0; cursor: pointer; font: inherit;
+  min-height: 36px; padding: 0 14px; border-radius: 18px; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--fill); color: var(--label); font-size: 15px; font-weight: 500;
+  -webkit-tap-highlight-color: transparent; transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.qchip:active { transform: scale(0.97); }
+.qchip.on { background: var(--tint); color: var(--on-tint); }
+.qchip:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.qchip-spark { font-size: 11px; opacity: 0.9; }
+.qchip.more { color: var(--tint); background: transparent; box-shadow: inset 0 0 0 1px var(--sep); }
+.qchip.more select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 16px; }

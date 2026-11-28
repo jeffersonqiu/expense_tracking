@@ -17,7 +17,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const givingBudget = profile?.giving_monthly_budget == null ? null : Number(profile.giving_monthly_budget);
   const giving = await givingPeriod(db, uid, start, end);
 
-  const [personal, prevPersonal, household, heartbeat, claims, shares, owed, recent, cardPay] = await Promise.all([
+  const [personal, prevPersonal, household, heartbeat, claims, shares, owed, recent, cardPay, invested] = await Promise.all([
     personalMonth(db, uid, start, end),
     personalMonth(db, uid, prev.start, prev.end),
     hh ? householdMonth(db, hh.id, start, end) : Promise.resolve(null),
@@ -27,7 +27,9 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
     hh ? db.from("transactions").select("base_amount, kind").eq("household_id", hh.id).eq("allocation", "household").eq("status", "confirmed").is("reimbursed_at", null).neq("user_id", hh.owner_id) : Promise.resolve({ data: [] as { base_amount: number | null; kind: string }[] }),
     db.from("transactions").select("id, occurred_at, merchant, amount, currency, kind, category_id").eq("user_id", uid).eq("status", "confirmed").neq("kind", "card_payment").gte("occurred_at", start).lt("occurred_at", end).order("occurred_at", { ascending: false }).limit(5),
     db.from("transactions").select("base_amount").eq("user_id", uid).eq("status", "confirmed").eq("kind", "card_payment").gte("occurred_at", start).lt("occurred_at", end),
+    db.from("transactions").select("base_amount, kind").eq("user_id", uid).eq("status", "confirmed").eq("allocation", "investment").gte("occurred_at", start).lt("occurred_at", end),
   ]);
+  const investedTotal = (invested.data ?? []).reduce((s, r) => s + (r.kind === "refund" ? -1 : 1) * Number(r.base_amount ?? 0), 0);
   const cardPaid = (cardPay.data ?? []).reduce((s, r) => s + Number(r.base_amount ?? 0), 0);
 
   const year = ym.slice(0, 4);
@@ -133,7 +135,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         ) : (
           <div className="tile">
             <div className="t-label"><IconChart />Invested</div>
-            <div className="t-value">{money(personal.investments, base)}</div>
+            <div className="t-value">{money(investedTotal, base)}</div>
           </div>
         )}
       </div>

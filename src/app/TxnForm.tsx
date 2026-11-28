@@ -1,5 +1,6 @@
 import { saveTransaction } from "./actions";
 import { DateRange } from "./ui/DateRange";
+import { CategoryPicker } from "./ui/CategoryPicker";
 import { isHouseholdUtility } from "@/lib/pipeline/categorize";
 import { money, sgtDateTime, toLocalInput } from "@/lib/format";
 import { tripDates } from "@/lib/server/trips";
@@ -42,6 +43,7 @@ const ALLOCATIONS = [
   { value: "trip", label: "Trip" },
   { value: "household", label: "Household" },
   { value: "giving", label: "Giving" },
+  { value: "investment", label: "Investment" },
 ];
 
 const sgtDay = (iso?: string) => new Date(new Date(iso ?? Date.now()).getTime() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -79,8 +81,10 @@ const monoColor = (cat?: string | null) => (cat && CAT_COLORS[cat]) || "#8E8E93"
 
 /** One captured spend: review card, edit form, or manual entry. */
 export function TxnForm({
-  txn, categories, households, projects = [], trips = [], returnTo, mode,
+  txn, categories, households, projects = [], trips = [], frequent = [], returnTo, mode,
 }: {
+  /** Your most-used category ids, most used first (fallback for quick picks). */
+  frequent?: string[];
   txn: TxnRow | null;
   categories: Category[];
   households: Household[];
@@ -103,6 +107,12 @@ export function TxnForm({
   const pot = utilityHint ? "bills" : txn?.household_pot ?? defaultPot(catName, openProjects.length > 0);
 
   const suggested = mode === "review" && !!txn?.category_id && txn.classifier !== "manual";
+  // Quick picks: the current/AI choice, then Jev's ranking, then your most-used categories.
+  const pickable = categories.filter((c) => c.name !== "Giving" && c.name !== "Invest");
+  const idByName = new Map(pickable.map((c) => [c.name, c.id]));
+  const ranks = ((txn?.suggestion as { ranks?: string[] } | null)?.ranks ?? []).map((n) => idByName.get(n)).filter((x): x is string => !!x);
+  const quick = [...new Set([txn?.category_id ?? "", ...ranks, ...frequent])]
+    .filter((id) => id && pickable.some((c) => c.id === id)).slice(0, 4);
   const sel = (name: string, value: string, options: { value: string; label: string }[], extra?: React.ReactNode) => (
     <select name={name} defaultValue={value}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -204,14 +214,10 @@ export function TxnForm({
         </div>
 
         <div className="when-not-giving">
-          <label className="irow"><span className="irow-label">Category</span>
-            <span className="irow-value">
-              {suggested && <span className="sparkle" title={suggestionSource(txn!.classifier, confidence)} aria-label="Suggested">✦</span>}
-              <select name="category_id" defaultValue={txn?.category_id ?? ""}>
-                <option value="">None</option>
-                {categories.filter((c) => c.name !== "Giving").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </span></label>
+          <div className="irow irow-stack"><span className="irow-label">Category</span>
+            <CategoryPicker name="category_id" categories={pickable} quick={quick} value={txn?.category_id ?? ""}
+              suggested={suggested ? txn!.category_id : null} />
+          </div>
         </div>
       </div>
 

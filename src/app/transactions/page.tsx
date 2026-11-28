@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getContext, monthRange } from "@/lib/server/context";
+import { getContext, monthRange, frequentCategories } from "@/lib/server/context";
 import { Shell, Header } from "../ui/Shell";
 import { MonthStepper } from "../ui/MonthStepper";
 import { IconChevronRight, IconDownload, IconPlus } from "../ui/Icons";
@@ -97,7 +97,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
 
       <details className="addmore">
         <summary className="btn" style={{ width: "100%" }}><IconPlus />Add expense with details</summary>
-        <TxnForm txn={null} categories={categories} households={households} projects={projects} trips={trips} returnTo="/transactions" mode="new" />
+        <TxnForm txn={null} categories={categories} households={households} projects={projects} trips={trips} frequent={await frequentCategories(db, uid)} returnTo="/transactions" mode="new" />
       </details>
     </Shell>
   );

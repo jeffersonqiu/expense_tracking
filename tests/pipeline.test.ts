@@ -197,6 +197,21 @@ describe("processEmail", () => {
     const out = await processEmail(email, ctx(ai));
     expect(out.drafts[0]).toMatchObject({ amount: 42.1, currency: "SGD", needsManualAmount: false, merchantRaw: "unknownshop" });
   });
+  it("a PayNow top-up to Coinhako is an investment, never spending", async () => {
+    const out = await processEmail(F.uobPaynowCoinhako, ctx());
+    expect(out.drafts[0]).toMatchObject({ allocation: "investment", kind: "investment", categoryName: "Invest", amount: 2000 });
+  });
+
+  it("keeps the AI's category ranking for quick picks", async () => {
+    const ai: Decider = {
+      name: "fake",
+      extract: async () => ({ isTransaction: false, confidence: 0 }),
+      decide: async () => ({ ...NO_DECISION, category: "Food", categoryConfidence: 0.6, allocation: "personal", allocationConfidence: 0.8, categoryRanks: ["Food", "Groceries", "Shopping"] }),
+    };
+    const out = await processEmail(F.uobPaynowIndividual, ctx(ai));
+    expect(out.drafts[0]!.suggestion).toMatchObject({ category: "Food", ranks: ["Food", "Groceries", "Shopping"] });
+  });
+
   it("unknown sender with AI; invented amounts are flagged", async () => {
     const ai: Decider = {
       name: "fake",

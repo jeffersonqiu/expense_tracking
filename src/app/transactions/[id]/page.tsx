@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getContext } from "@/lib/server/context";
+import { getContext, frequentCategories } from "@/lib/server/context";
 import { Shell, Header } from "../../ui/Shell";
 import { IconChevronLeft } from "../../ui/Icons";
 import { TxnForm, type TxnRow } from "../../TxnForm";
@@ -20,7 +20,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
     <Shell active="activity" pending={pendingCount}>
       <Link href="/transactions" className="btn plain" style={{ marginLeft: -8 }}><IconChevronLeft />Activity</Link>
       <Header title="Transaction" sub={STATUS[t.status]} />
-      <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} returnTo="/transactions" mode="edit" />
+      <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} frequent={await frequentCategories(db, uid)} returnTo="/transactions" mode="edit" />
     </Shell>
   );
 }

@@ -143,6 +143,9 @@ export class JevDecider implements Decider {
       tripConfidence: clamp(trip?.confidence),
       bucket: tripId && bucket && bucket.choice in BUCKET_GUIDE ? (bucket.choice as TripBucket) : null,
       category: cat && categories.includes(cat.choice) ? cat.choice : null,
+      categoryRanks: cat?.probabilities
+        ? Object.entries(cat.probabilities).filter(([k]) => categories.includes(k)).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 6)
+        : undefined,
       categoryConfidence: clamp(cat?.confidence),
       allocation: alloc && alloc.choice in ALLOCATION_GUIDE ? (alloc.choice as Allocation) : null,
       allocationConfidence: clamp(alloc?.confidence),

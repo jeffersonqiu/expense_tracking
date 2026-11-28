@@ -48,7 +48,7 @@ describe("JevDecider", () => {
 
   it("decides category, allocation and pot in one request with the user's knowledge", async () => {
     const calls = stubFetch({
-      category: { type: "choice", choice: "Hotels", confidence: 0.7, probabilities: {} },
+      category: { type: "choice", choice: "Hotels", confidence: 0.7, probabilities: { Food: 0.05, Hotels: 0.7, Travel: 0.2, Nope: 0.05 } },
       allocation: { type: "choice", choice: "work", confidence: 0.82, probabilities: {} },
       pot: { type: "choice", choice: "bills", confidence: 0.4, probabilities: {} },
     });
@@ -58,9 +58,10 @@ describe("JevDecider", () => {
       knowledge: { facts: ["Hotels in Jakarta in Nov 2026 were work trips"], examples: [{ merchant: "RITZ CARLTON BALI", when: "Tue 21:00", amount: "IDR 1", category: "Hotels", allocation: "work", pot: null, correction: "user corrected AI: category Travel -> Hotels" }] },
     }, ["Travel", "Hotels"]);
     expect(d).toMatchObject({ category: "Hotels", categoryConfidence: 0.7, allocation: "work", allocationConfidence: 0.82, pot: "bills", potConfidence: 0.4, trip: null });
+    expect(d.categoryRanks?.[0]).toBe("Hotels");
     const body = calls[0]!.body;
     expect(Object.keys(body.questions)).toEqual(["category", "allocation", "giving_kind", "pot"]);
-    expect(Object.keys(body.questions.allocation.criteria)).toEqual(["personal", "work", "giving", "household"]);
+    expect(Object.keys(body.questions.allocation.criteria)).toEqual(["personal", "work", "investment", "giving", "household"]);
     expect(body.state.what_we_know_about_this_user).toEqual(["Hotels in Jakarta in Nov 2026 were work trips"]);
     expect(body.state.similar_past_decisions[0].correction).toContain("Travel -> Hotels");
 

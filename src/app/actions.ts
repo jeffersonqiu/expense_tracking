@@ -19,7 +19,7 @@ import { nearbyTrips, sgtWhen } from "@/lib/pipeline/process";
 import { makeDecider } from "@/lib/server/ingest";
 
 const KINDS = ["spend", "refund", "investment", "transfer", "income", "card_payment"] as const;
-const ALLOCATIONS = ["personal", "work", "trip", "household", "giving"] as const;
+const ALLOCATIONS = ["personal", "work", "trip", "household", "giving", "investment"] as const;
 const CLAIM = ["to_claim", "submitted", "reimbursed"] as const;
 
 /** Send the user back to a page with a readable message (server actions must not crash the page). */
@@ -169,11 +169,12 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
     base_currency: base,
     base_amount: toBase(f.amount, rate),
     // Giving money away is spending, even when the email showed it as a transfer (e.g. Wise to your own account for your parents).
-    kind: allocation === "giving" && f.kind === "transfer" ? "spend" : f.kind,
+    kind: allocation === "investment" ? "investment" : allocation === "giving" && f.kind === "transfer" ? "spend" : f.kind,
     merchant: f.merchant ? displayMerchant(f.merchant) : null,
     merchant_key: key,
     // Giving is filed by branch, not category: keep the category as Giving for reports.
-    category_id: allocation === "giving" ? categories.find((c) => c.name === "Giving")?.id ?? null : f.category_id || null,
+    category_id: allocation === "giving" ? categories.find((c) => c.name === "Giving")?.id ?? null
+      : allocation === "investment" ? categories.find((c) => c.name === "Invest")?.id ?? null : f.category_id || null,
     allocation,
     claim_status: allocation === "work" ? f.claim_status || "to_claim" : null,
     household_id: allocation === "household" ? f.household_id || null : null,
@@ -226,7 +227,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
       category: catName(before.category_id), allocation: before.allocation, pot: before.household_pot,
       confidence: { category: Number(before.confidence ?? 0) }, source: before.classifier ?? "unknown",
     } : {});
-    const finalCategory = allocation === "giving" ? "Giving" : catName(f.category_id || null);
+    const finalCategory = allocation === "giving" ? "Giving" : allocation === "investment" ? "Invest" : catName(f.category_id || null);
     const finalAllocation = allocation;
     const finalPot = pot ?? givingKind; // household pot, or the giving branch
     const email = before?.source_emails as unknown as { body_text?: string } | null;
@@ -249,7 +250,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
       final_allocation: finalAllocation,
       final_pot: finalPot,
       final_project: projectId ? projects.find((p) => p.id === projectId)?.name ?? f.new_project_name ?? null : null,
-      corrected_category: !!f.id && f.decision !== "reject" && allocation !== "giving" && (suggested.category ?? null) !== finalCategory,
+      corrected_category: !!f.id && f.decision !== "reject" && allocation !== "giving" && allocation !== "investment" && (suggested.category ?? null) !== finalCategory,
       corrected_allocation: !!f.id && f.decision !== "reject" && (suggested.allocation ?? "personal") !== finalAllocation,
       corrected_pot: !!f.id && f.decision !== "reject" && (finalAllocation === "household" || finalAllocation === "giving") && (suggested.pot ?? null) !== finalPot,
       final_trip: tripId ? trips.find((t) => t.id === tripId)?.name ?? null : null,
@@ -494,7 +495,7 @@ export async function suggestCategories() {
         knowledge: await knowledge({ merchantKey: t.merchant_key ?? merchantKey(raw), merchantRaw: raw, counterparty: t.counterparty_type ?? "unknown" }),
         trips: nearbyTrips(tripOpts, t.occurred_at),
       }, categories.map((c) => c.name));
-      const catId = d.allocation === "giving" ? byName.get("Giving") : d.category ? byName.get(d.category) : undefined;
+      const catId = d.allocation === "giving" ? byName.get("Giving") : d.allocation === "investment" ? byName.get("Invest") : d.category ? byName.get(d.category) : undefined;
       if (!catId) return;
       const base = d.allocation === "household" && !hasHousehold ? "personal" : d.allocation ?? "personal";
       const allocation = d.trip && base === "personal" ? "trip" : base;
@@ -502,6 +503,7 @@ export async function suggestCategories() {
         : allocation === "giving" ? d.givingKind ?? "adhoc" : null;
       const suggestion = {
         category: d.category, allocation, pot, source: ai.name, trip: d.trip ?? null, bucket: d.trip ? d.bucket ?? "daily" : null,
+        ...(d.categoryRanks?.length ? { ranks: d.categoryRanks } : {}),
         confidence: { category: d.categoryConfidence, allocation: d.allocationConfidence, pot: d.potConfidence, trip: d.tripConfidence ?? 0 },
       };
       await db.from("transactions").update({

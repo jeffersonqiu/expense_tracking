@@ -1,4 +1,4 @@
-import { getContext } from "@/lib/server/context";
+import { frequentCategories, getContext } from "@/lib/server/context";
 import { reparsePending } from "@/lib/server/reparse";
 import { adminClient } from "@/lib/supabase/admin";
 import { Shell } from "../ui/Shell";
@@ -32,6 +32,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     .eq("user_id", uid).in("status", ["confirmed", "rejected"]).is("duplicate_of", null)
     .not("reviewed_at", "is", null).gte("reviewed_at", new Date(Date.now() - 12 * 3600e3).toISOString())
     .order("reviewed_at", { ascending: false }).limit(10);
+  const frequent = await frequentCategories(db, uid);
   const empty = (
     <div className="empty-state">
       <IconCheckCircle />
@@ -55,7 +56,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           id: t.id,
           merchant: t.merchant ?? t.merchant_raw ?? "Spend",
           amount: money(t.amount, t.currency),
-          node: <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} returnTo="/review" mode="review" />,
+          node: <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} frequent={frequent} returnTo="/review" mode="review" />,
         }))}
       />
     </Shell>

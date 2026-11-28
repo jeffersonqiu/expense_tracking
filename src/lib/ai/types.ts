@@ -45,7 +45,7 @@ export interface CategoryInput {
 }
 
 /** What the AI chooses; "trip" is set when it places the spend in a trip. */
-export type Allocation = "personal" | "work" | "household" | "giving";
+export type Allocation = "personal" | "work" | "household" | "giving" | "investment";
 export type GivingKind = "parents" | "regular" | "adhoc";
 export type Pot = "allowance" | "bills" | "project";
 
@@ -97,6 +97,8 @@ export interface Decision {
   potConfidence: number;
   givingKind?: GivingKind | null;
   givingConfidence?: number;
+  /** Categories from most to least likely (Jev's probabilities), for quick picks. */
+  categoryRanks?: string[];
   /** Trip id, or null when not part of a trip. */
   trip?: string | null;
   tripConfidence?: number;
@@ -113,6 +115,7 @@ export const CATEGORY_HINTS: Record<string, string> = {
 export const ALLOCATION_GUIDE: Record<Allocation, string> = {
   personal: "The user's own spending.",
   work: "Paid for work; the user will claim it back from their company (also on work trips).",
+  investment: "Money put into investments: shares, crypto (e.g. Coinhako), funds, brokerage top-ups. Not spending.",
   giving: "Money the user gives away: allowance to parents/family, recurring donations, gifts and one-off donations.",
   household: "Home spending funded by the user: groceries/daily needs, utility bills, or home projects.",
 };

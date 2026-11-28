@@ -69,3 +69,13 @@ export function defaultPot(categoryName: string | null | undefined, hasOpenProje
 export function yearStart(ym: string): string {
   return new Date(Date.UTC(Number(ym.slice(0, 4)), 0, 1, -8)).toISOString();
 }
+
+/** Your most-used category ids (last 120 days), most used first: quick-pick fallback. */
+export async function frequentCategories(db: Awaited<ReturnType<typeof getContext>>["db"], uid: string): Promise<string[]> {
+  const { data } = await db.from("transactions").select("category_id")
+    .eq("user_id", uid).eq("status", "confirmed").not("category_id", "is", null)
+    .gte("occurred_at", new Date(Date.now() - 120 * 86400e3).toISOString()).limit(1000);
+  const counts = new Map<string, number>();
+  for (const r of data ?? []) counts.set(r.category_id as string, (counts.get(r.category_id as string) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}

@@ -50,6 +50,8 @@ export interface Suggestion {
   source: string;
   trip?: string | null;
   bucket?: TripBucket | null;
+  /** Most likely categories first, for the quick picks on the review card. */
+  ranks?: string[];
 }
 
 export interface Draft extends ParsedTxn {
@@ -136,9 +138,10 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
 
     // Fallback when AI is off: keyword category, utilities as household bills.
     const givingHint = keywordHint === "Giving";
+    const investHint = keywordHint === "Invest" || t.kind === "investment";
     let suggestion: Suggestion = {
       category: keywordHint,
-      allocation: givingHint ? "giving" : utilityHint && ctx.hasHousehold ? "household" : "personal",
+      allocation: investHint ? "investment" : givingHint ? "giving" : utilityHint && ctx.hasHousehold ? "household" : "personal",
       pot: givingHint ? "adhoc" : utilityHint && ctx.hasHousehold ? "bills" : null,
       confidence: { category: keywordHint ? 0.7 : 0, allocation: 0.5, pot: utilityHint ? 0.6 : 0 },
       source: "rules",
@@ -167,6 +170,7 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
         source: classifier === "rules" ? ctx.ai.name : classifier,
         trip: d.trip ?? null,
         bucket: d.trip ? d.bucket ?? "daily" : null,
+        ...(d.categoryRanks?.length ? { ranks: d.categoryRanks } : {}),
       };
     }
 
@@ -174,7 +178,9 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
       ...t,
       merchant: displayMerchant(t.merchantRaw),
       merchantKey: key,
-      categoryName: suggestion.allocation === "giving" ? "Giving" : suggestion.category,
+      categoryName: suggestion.allocation === "giving" ? "Giving" : suggestion.allocation === "investment" ? "Invest" : suggestion.category,
+      // Money moved into investments is never spending.
+      kind: suggestion.allocation === "investment" && t.kind === "spend" ? "investment" : t.kind,
       allocation: suggestion.trip && (suggestion.allocation === "personal" || !suggestion.allocation) ? "trip" : suggestion.allocation,
       householdPot: suggestion.allocation === "household" ? suggestion.pot : null,
       givingKind: suggestion.allocation === "giving" ? suggestion.pot ?? "adhoc" : null,

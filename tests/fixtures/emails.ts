@@ -258,3 +258,8 @@ export const ocbcTransfer: IncomingEmail = {
   ...base, messageId: "ocbcft1", from: "Notifications@ocbc.com", subject: "We have processed your funds transfer request", date: "2026-11-28T05:35:09Z",
   text: "We have processed your funds transfer request\n\nDear Valued Customer\n\nWe have received your request to make the following transfer:\n\n| Date of Transfer | : | 28 Nov 2026 |\n| Time of Transfer | : | 01.35 PM SGT |\n| Amount | : | SGD 204.88 |\n| From your account | : | OCBC FRANK Account (-271111) |\n| To account | : | Alex's UOB One (-382222) at UNITED OVERSEAS BANK LTD |\n| Reference number | : | 2611280010100000 |\n\nYou can log in to OCBC Online Banking.",
 };
+
+export const uobPaynowCoinhako: IncomingEmail = {
+  ...base, messageId: "uobinv1", from: "unialerts@uobgroup.com", subject: "UOB Personal Internet Banking Notification Alerts", date: "2026-11-28T09:57:25Z",
+  text: "You made a PayNow transfer of SGD 2000.00 to SBI COINHAKO TECH PL (UEN ending RSGD) on your a/c ending 1111 at 5:57PM SGT, 28 Nov 26. If unauthorised, call UOB 24/7 Fraud Hotline.",
+};
