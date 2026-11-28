@@ -149,3 +149,31 @@ export function compactBody(text: string): string {
     .replace(/\n\s*\n+/g, "\n")
     .trim();
 }
+
+/**
+ * The amount an email labels as the payment, without AI: "Amount : SGD 204.88",
+ * "Transaction Amount : SGD 760.70", "Total S$12.30", "You paid $8.40".
+ * Labels are tried most-specific first; null when nothing is labelled.
+ */
+export function labelledAmount(text: string): { amount: number; currency: string } | null {
+  const t = compactBody(text).replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ");
+  const LABELS = ["transaction amount", "total amount", "amount paid", "grand total", "total charged", "you paid", "amount", "total", "charged"];
+  const money = "(?:([A-Z]{3})\\s?|(S\\$|US\\$|\\$|Rp)\\s?)(\\d[\\d,]*(?:\\.\\d{1,2})?)";
+  for (const label of LABELS) {
+    const re = new RegExp(`\\b${label}\\b\\s*(?:of\\s*)?[:=]?\\s*${money}`, "i");
+    const m = re.exec(t);
+    if (!m) continue;
+    const currency = m[1]?.toUpperCase() ?? (m[2] ? currencyFromSymbol(m[2]) : null);
+    const amount = parseAmount(m[3]!);
+    if (currency && /^[A-Z]{3}$/.test(currency) && Number.isFinite(amount) && amount > 0) return { amount, currency };
+  }
+  return null;
+}
+
+/** "Citibank Singapore <alerts@citibank.com.sg>" -> "Citibank Singapore"; "notifications@ocbc.com" -> "ocbc". */
+export function senderName(from: string): string {
+  const display = /^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1]?.trim();
+  if (display && !display.includes("@")) return display;
+  const domain = /@([^>\s]+)/.exec(from)?.[1] ?? from;
+  return domain.replace(/^(mail|email|alerts?|notifications?|noreply)\./i, "").split(".")[0] ?? from;
+}

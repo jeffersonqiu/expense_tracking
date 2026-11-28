@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runParsers } from "../pipeline/parsers";
+import { labelledAmount, senderName } from "../pipeline/text";
 import { displayMerchant, merchantKey } from "../pipeline/categorize";
 import { fxRate, toBase } from "./fx";
 import { mergeWiseLegs } from "./wise";
@@ -15,14 +16,27 @@ import { ingestEmail } from "./ingest";
  */
 export async function reparsePending(db: SupabaseClient, userId: string, base: string): Promise<number> {
   const { data } = await db.from("transactions")
-    .select("id, source_email_id, allocation, source_emails!inner(id, from_address, subject, received_at, body_text, parser, gmail_message_id)")
+    .select("id, source_email_id, allocation, needs_manual_amount, merchant_raw, source_emails!inner(id, from_address, subject, received_at, body_text, parser, gmail_message_id)")
     .eq("user_id", userId).eq("status", "pending").is("duplicate_of", null)
     .is("source_emails.parser", null).limit(30);
   let fixed = 0;
   for (const row of data ?? []) {
     const e = row.source_emails as unknown as { id: string; from_address: string; subject: string; received_at: string; body_text: string; gmail_message_id: string };
     const r = runParsers({ messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text });
-    if (r.type !== "transaction" || r.txns.length !== 1) continue;
+    if (r.type !== "transaction" || r.txns.length !== 1) {
+      // No reader for this sender: if the AI left the amount empty, take the amount the email labels.
+      if (!row.needs_manual_amount) continue;
+      const lab = labelledAmount(e.body_text);
+      if (!lab) continue;
+      const rate = await fxRate(db, lab.currency, base, e.received_at);
+      const raw = row.merchant_raw && !row.merchant_raw.includes("@") ? row.merchant_raw : senderName(e.from_address);
+      await db.from("transactions").update({
+        amount: lab.amount, currency: lab.currency, fx_rate: rate, base_currency: base, base_amount: toBase(lab.amount, rate),
+        merchant_raw: raw, merchant: displayMerchant(raw), merchant_key: merchantKey(raw), needs_manual_amount: false,
+      }).eq("id", row.id).eq("user_id", userId);
+      fixed++;
+      continue;
+    }
     const t = r.txns[0]!;
     const rate = await fxRate(db, t.currency, base, t.occurredAt);
     const key = merchantKey(t.merchantRaw);

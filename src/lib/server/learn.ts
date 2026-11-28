@@ -141,7 +141,7 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
   try {
     const out = await openRouterJson<{ summary: string; updates: Update[] }>({
       apiKey: key, model: LEARN_MODEL, purpose: "learn", system: SYSTEM, user,
-      schema: SCHEMA, maxTokens: 4000, timeoutMs: 55_000,
+      schema: SCHEMA, maxTokens: 8000, timeoutMs: 55_000, reasoning: { effort: "low", exclude: true },
       onCost: async (c) => {
         runCost = c.costUsd;
         await db.from("ai_usage").insert({ user_id: userId, model: c.model, purpose: c.purpose, input_tokens: c.inputTokens, output_tokens: c.outputTokens, cost_usd: c.costUsd });

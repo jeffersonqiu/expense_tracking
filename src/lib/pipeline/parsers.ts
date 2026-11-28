@@ -171,6 +171,27 @@ export const ocbc: Parser = {
         role: "rail",
       }]);
     }
+    // "We have processed your funds transfer request": | Amount | : | SGD 204.88 | ... | To account | : | Jeff's UOB One (-380856) at UNITED OVERSEAS BANK LTD |
+    if (/funds transfer request|following transfer/i.test(e.subject + " " + t)) {
+      const rows = t.replace(/\s*\|\s*/g, " | ");
+      const amt = /Amount \| : \| ([A-Z]{3}) ([\d,]+\.\d{2})/.exec(rows);
+      const to = /To account \| : \| (.+?) \|/.exec(rows)?.[1]?.trim();
+      const from = /From your account \| : \| (.+?) \|/.exec(rows)?.[1]?.trim();
+      const d = /Date of Transfer \| : \| (\d{1,2} [A-Za-z]{3} \d{4})/.exec(rows)?.[1];
+      const tm = /Time of Transfer \| : \| (\d{1,2})\.(\d{2}) ([AP]M)/.exec(rows);
+      const mo = amt ? money(amt[1], amt[2]) : null;
+      if (!mo || !to) return ignore("ocbc", "transfer notice without amount");
+      // Sent to a person or business by name = a payment to review; to an account (yours or not) = a transfer.
+      return ok("ocbc", [{
+        ...mo,
+        occurredAt: (d && parseSgtDate(d, tm ? `${tm[1]}:${tm[2]} ${tm[3]}` : undefined)) ?? e.date,
+        kind: "transfer",
+        merchantRaw: to.replace(/\s*\(-?\d+\)/, "").slice(0, 120),
+        counterpartyType: "unknown",
+        paymentMethod: from ? from.replace(/\s*Account\s*/i, " ").replace(/\s*\(-?\d*(\d{4})\)/, " ••$1").replace(/\s+/g, " ").trim() : "OCBC transfer",
+        role: "rail",
+      }]);
+    }
     if (/e-Statement|eStatement|statement/i.test(t + " " + e.subject)) return ignore("ocbc", "statement notice");
     return { type: "unknown" };
   },

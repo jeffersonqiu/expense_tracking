@@ -2,7 +2,7 @@ import type { IncomingEmail, ParsedTxn } from "./types";
 import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
-import { amountAppearsIn, compactBody } from "./text";
+import { amountAppearsIn, compactBody, labelledAmount, senderName } from "./text";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey } from "./categorize";
 
 export interface ProcessContext {
@@ -107,15 +107,21 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
     if (!x.isTransaction || x.confidence < 0.4) {
       return { status: "rejected", parser: null, reason: `AI: not a transaction (${x.confidence.toFixed(2)})`, drafts: [] };
     }
-    if (x.amount == null || !x.currency || !amountAppearsIn(email.text + " " + email.subject, x.amount)) {
-      needsManualAmount = true;
+    // The AI's amount must be written in the email; otherwise use the amount the email labels.
+    let amount = x.amount;
+    let currency = x.currency;
+    if (amount == null || !currency || !amountAppearsIn(email.text + " " + email.subject, amount)) {
+      const labelled = labelledAmount(email.text);
+      amount = labelled?.amount;
+      currency = labelled?.currency ?? currency;
     }
+    if (amount == null || !currency) needsManualAmount = true;
     txns = [{
       occurredAt: email.date,
-      amount: x.amount ?? 0,
-      currency: x.currency ?? "SGD",
+      amount: amount ?? 0,
+      currency: currency ?? "SGD",
       kind: x.kind ?? "spend",
-      merchantRaw: x.merchant || email.from,
+      merchantRaw: x.merchant || senderName(email.from),
       counterpartyType: "business",
       role: "receipt",
     }];

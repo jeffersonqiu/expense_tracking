@@ -253,3 +253,8 @@ export const citiCharge: IncomingEmail = {
   text: "Dear Customer,\nWe would like to inform you that there is a charge made on your Citi PremierMiles Card:\n\nAccount Number : XXXX-XXXX-XXXX-5555\nTransaction date : 28/11/26\nTransaction time : 14:26:51\nTransaction amount : IDR69000.00\nTransaction details : SALAD BAR JAKARTA IDN\n\nThank you for using Citi Alerts.\n\nCitibank Online",
 };
 export const citiNotice: IncomingEmail = { ...citiPaymentReceived, messageId: "citi3", subject: "Threshold Change Alert", text: "Your alert threshold has been updated." };
+
+export const ocbcTransfer: IncomingEmail = {
+  ...base, messageId: "ocbcft1", from: "Notifications@ocbc.com", subject: "We have processed your funds transfer request", date: "2026-11-28T05:35:09Z",
+  text: "We have processed your funds transfer request\n\nDear Valued Customer\n\nWe have received your request to make the following transfer:\n\n| Date of Transfer | : | 28 Nov 2026 |\n| Time of Transfer | : | 01.35 PM SGT |\n| Amount | : | SGD 204.88 |\n| From your account | : | OCBC FRANK Account (-271111) |\n| To account | : | Alex's UOB One (-382222) at UNITED OVERSEAS BANK LTD |\n| Reference number | : | 2611280010100000 |\n\nYou can log in to OCBC Online Banking.",
+};

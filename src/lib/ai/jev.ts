@@ -1,3 +1,4 @@
+import { BudgetExceeded } from "./budget";
 import { compactBody } from "../pipeline/text";
 import type { IncomingEmail, Kind } from "../pipeline/types";
 import { CATEGORY_HINTS, GIVING_GUIDE, type GivingKind, ALLOCATION_GUIDE, BUCKET_GUIDE, POT_GUIDE, decisionState, type TripBucket, type Allocation, type CostSink, type Decider, type Decision, type DecisionInput, type Extracted, type Pot } from "./types";
@@ -87,8 +88,13 @@ export class JevDecider implements Decider {
     // Jev can't read out the amount: ask the extractor for the fields only.
     let fields: Partial<Extracted> = {};
     if (this.extractor) {
-      const x = await this.extractor.extract(email);
-      fields = { amount: x.amount, currency: x.currency, merchant: x.merchant };
+      try {
+        const x = await this.extractor.extract(email);
+        fields = { amount: x.amount, currency: x.currency, merchant: x.merchant };
+      } catch (err) {
+        if (err instanceof BudgetExceeded) throw err;
+        console.error("field extraction failed; falling back to the labelled amount", err);
+      }
     }
     return { isTransaction: true, confidence: p, kind, ...fields };
   }

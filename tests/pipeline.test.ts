@@ -4,7 +4,7 @@ import { runParsers } from "../src/lib/pipeline/parsers";
 import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
 import { findDuplicate } from "../src/lib/pipeline/dedupe";
 import { merchantKey, keywordCategory } from "../src/lib/pipeline/categorize";
-import { amountAppearsIn, compactBody, parseSgtDate } from "../src/lib/pipeline/text";
+import { amountAppearsIn, compactBody, labelledAmount, parseSgtDate, senderName } from "../src/lib/pipeline/text";
 import type { Decider } from "../src/lib/ai/types";
 
 function txn(email: Parameters<typeof runParsers>[0]) {
@@ -187,6 +187,16 @@ describe("processEmail", () => {
     expect((await processEmail(F.unknownReceipt, ctx())).status).toBe("needs_review");
   });
 
+  it("when the AI returns no amount, the labelled amount is used instead of $0", async () => {
+    const ai: Decider = {
+      name: "fake",
+      extract: async () => ({ isTransaction: true, confidence: 0.9, kind: "spend" }),
+      decide: async () => ({ ...NO_DECISION }),
+    };
+    const email = { ...F.ocbcTransfer, from: "receipts@unknownshop.example", subject: "Your payment", text: "Payment confirmation\n| Amount | : | SGD 42.10 |\nThank you." };
+    const out = await processEmail(email, ctx(ai));
+    expect(out.drafts[0]).toMatchObject({ amount: 42.1, currency: "SGD", needsManualAmount: false, merchantRaw: "unknownshop" });
+  });
   it("unknown sender with AI; invented amounts are flagged", async () => {
     const ai: Decider = {
       name: "fake",
@@ -194,7 +204,8 @@ describe("processEmail", () => {
       decide: async () => ({ ...NO_DECISION, category: "Food", categoryConfidence: 0.8, allocation: "personal", allocationConfidence: 0.7 }),
     };
     const out = await processEmail(F.unknownReceipt, ctx(ai));
-    expect(out.drafts[0]).toMatchObject({ merchant: "Some Cafe", needsManualAmount: true, categoryName: "Food" });
+    // An amount the AI made up is replaced by the one the email labels ("Total charged: S$8.40").
+    expect(out.drafts[0]).toMatchObject({ merchant: "Some Cafe", amount: 8.4, needsManualAmount: false, categoryName: "Food" });
 
     const honest: Decider = { ...ai, extract: async () => ({ isTransaction: true, confidence: 0.9, amount: 8.4, currency: "SGD", merchant: "Some Cafe" }) };
     expect((await processEmail(F.unknownReceipt, ctx(honest))).drafts[0]!.needsManualAmount).toBe(false);
@@ -294,6 +305,23 @@ describe("card bill payments", () => {
   });
   it("Citi account notices are ignored", () => {
     expect(runParsers(F.citiNotice).type).toBe("ignored");
+  });
+});
+
+describe("amounts without AI", () => {
+  it("OCBC funds transfer is read as a transfer with its amount", () => {
+    expect(txn(F.ocbcTransfer)).toMatchObject({ kind: "transfer", amount: 204.88, currency: "SGD", merchantRaw: "Alex's UOB One at UNITED OVERSEAS BANK LTD", paymentMethod: "OCBC FRANK ••1111", occurredAt: "2026-11-28T05:35:00.000Z" });
+  });
+  it("finds the labelled amount in table, colon and symbol formats", () => {
+    expect(labelledAmount(F.ocbcTransfer.text)).toEqual({ amount: 204.88, currency: "SGD" });
+    expect(labelledAmount(F.citiPaymentReceived.text)).toEqual({ amount: 760.7, currency: "SGD" });
+    expect(labelledAmount(F.citiCharge.text)).toEqual({ amount: 69000, currency: "IDR" });
+    expect(labelledAmount("Thanks! Total S$12.30, paid by Visa")).toEqual({ amount: 12.3, currency: "SGD" });
+    expect(labelledAmount("Your order has shipped.")).toBeNull();
+  });
+  it("names the sender sensibly when the AI gives no merchant", () => {
+    expect(senderName("Citibank Singapore <alerts@citibank.com.sg>")).toBe("Citibank Singapore");
+    expect(senderName("Notifications@ocbc.com")).toBe("ocbc");
   });
 });
 
