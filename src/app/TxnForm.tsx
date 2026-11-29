@@ -72,6 +72,9 @@ function suggestionSource(classifier: string | null, confidence: number | null):
   return "Suggested";
 }
 
+/** Shown on the card when a spend isn't a plain purchase (Investment is an allocation tile instead). */
+const KIND_LABEL: Record<string, string> = { refund: "Refund", transfer: "Transfer", card_payment: "Card payment", income: "Income" };
+
 /** Apple system colours per category, for the round icon (Wallet-style). */
 const CAT_COLORS: Record<string, string> = {
   Food: "#FF9500", Groceries: "#34C759", Transport: "#007AFF", Shopping: "#FF2D55", Bills: "#5AC8FA",
@@ -140,10 +143,9 @@ export function TxnForm({
               personHint ? "to a person" : null,
             ].filter(Boolean).join(" · ")}
           </div>
-          {(txn.kind === "refund" || txn.kind === "investment" || txn.needs_manual_amount) && (
+          {(KIND_LABEL[txn.kind] || txn.needs_manual_amount) && (
             <div className="tx-pills">
-              {txn.kind === "refund" && <span className="pill good">Refund</span>}
-              {txn.kind === "investment" && <span className="pill tint">Investment</span>}
+              {KIND_LABEL[txn.kind] && <span className={`pill ${txn.kind === "refund" ? "good" : ""}`}>{KIND_LABEL[txn.kind]}</span>}
               {txn.needs_manual_amount && <span className="pill warn">Check amount</span>}
             </div>
           )}
@@ -236,8 +238,8 @@ export function TxnForm({
           <label className="irow"><span className="irow-label">Date</span>
             <span className="irow-value"><input name="occurred_at" type="datetime-local" defaultValue={toLocalInput(txn?.occurred_at ?? new Date().toISOString())} required /></span></label>
           <label className="irow"><span className="irow-label">Type</span>
-            <span className="irow-value">{sel("kind", txn?.kind ?? "spend", [
-              { value: "spend", label: "Spend" }, { value: "refund", label: "Refund" }, { value: "investment", label: "Investment" },
+            <span className="irow-value">{sel("kind", txn?.kind === "investment" ? "spend" : txn?.kind ?? "spend", [
+              { value: "spend", label: "Spend" }, { value: "refund", label: "Refund" },
               { value: "transfer", label: "Transfer" }, { value: "card_payment", label: "Card payment" }, { value: "income", label: "Income" },
             ])}</span></label>
           <label className="irow"><span className="irow-label">Note</span>
