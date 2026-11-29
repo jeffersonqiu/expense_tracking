@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runParsers } from "../pipeline/parsers";
-import { labelledAmount, senderName } from "../pipeline/text";
+import { labelledAmount, plausibleAmount, senderName, ZERO_DECIMAL } from "../pipeline/text";
 import { displayMerchant, merchantKey } from "../pipeline/categorize";
 import { fxRate, toBase } from "./fx";
 import { mergeWiseLegs } from "./wise";
@@ -63,6 +63,29 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
         .limit(1).maybeSingle();
       if (twin.data) await db.from("transactions").update({ status: "rejected", duplicate_of: twin.data.id }).eq("id", row.id).eq("user_id", userId);
     }
+  }
+
+  // Amounts misread under an older rule (e.g. "Rp59.400" stored as IDR 59.40): re-read with the
+  // current readers. Only implausible amounts are touched, so an amount you corrected stays.
+  const small = await db.from("transactions")
+    .select("id, amount, currency, status, source_emails!inner(from_address, subject, received_at, body_text, gmail_message_id)")
+    .eq("user_id", userId).in("currency", [...ZERO_DECIMAL]).lt("amount", 1000).is("duplicate_of", null)
+    .gte("occurred_at", new Date(Date.now() - 180 * 86400e3).toISOString()).limit(60);
+  for (const row of small.data ?? []) {
+    if (plausibleAmount(Number(row.amount), row.currency)) continue;
+    const e = row.source_emails as unknown as { from_address: string; subject: string; received_at: string; body_text: string; gmail_message_id: string };
+    const r = runParsers({ messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text });
+    const fixedTxn = r.type === "transaction" && r.txns.length === 1 ? r.txns[0]! : null;
+    const lab = fixedTxn ? { amount: fixedTxn.amount, currency: fixedTxn.currency } : labelledAmount(e.body_text);
+    if (!lab || !plausibleAmount(lab.amount, lab.currency)) {
+      await db.from("transactions").update({ needs_manual_amount: true }).eq("id", row.id).eq("user_id", userId);
+      continue;
+    }
+    const rate = await fxRate(db, lab.currency, base, e.received_at);
+    await db.from("transactions").update({
+      amount: lab.amount, currency: lab.currency, fx_rate: rate, base_currency: base, base_amount: toBase(lab.amount, rate), needs_manual_amount: false,
+    }).eq("id", row.id).eq("user_id", userId);
+    fixed++;
   }
 
   // Wise emails the first version of the Wise reader wrongly skipped: read them again now.

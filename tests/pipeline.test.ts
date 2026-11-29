@@ -4,7 +4,7 @@ import { runParsers } from "../src/lib/pipeline/parsers";
 import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
 import { findDuplicate } from "../src/lib/pipeline/dedupe";
 import { merchantKey, keywordCategory } from "../src/lib/pipeline/categorize";
-import { amountAppearsIn, compactBody, labelledAmount, parseSgtDate, senderName } from "../src/lib/pipeline/text";
+import { amountAppearsIn, compactBody, labelledAmount, parseAmountFor, parseSgtDate, senderName } from "../src/lib/pipeline/text";
 import type { Decider } from "../src/lib/ai/types";
 
 function txn(email: Parameters<typeof runParsers>[0]) {
@@ -337,6 +337,25 @@ describe("amounts without AI", () => {
   it("names the sender sensibly when the AI gives no merchant", () => {
     expect(senderName("Citibank Singapore <alerts@citibank.com.sg>")).toBe("Citibank Singapore");
     expect(senderName("Notifications@ocbc.com")).toBe("ocbc");
+  });
+});
+
+describe("number formats", () => {
+  it("Grab Indonesia: Rp59.400 is 59,400 rupiah, not 59.40", () => {
+    expect(txn(F.grabJakarta)).toMatchObject({ amount: 59400, currency: "IDR", merchantRaw: "Grab (ride)", paymentMethod: "card 9742", categoryHint: "Transport" });
+  });
+  it("reads amounts by the currency's convention", () => {
+    expect(parseAmountFor("59.400", "IDR")).toBe(59400);
+    expect(parseAmountFor("1.234.567", "IDR")).toBe(1234567);
+    expect(parseAmountFor("1,395,000", "IDR")).toBe(1395000);
+    expect(parseAmountFor("69000.00", "IDR")).toBe(69000);
+    expect(parseAmountFor("1.234,56", "EUR")).toBe(1234.56);
+    expect(parseAmountFor("1,234.50", "SGD")).toBe(1234.5);
+    expect(parseAmountFor("12.30", "SGD")).toBe(12.3);
+    expect(parseAmountFor("8.50", "MYR")).toBe(8.5);
+  });
+  it("the labelled-amount backstop uses the same rules", () => {
+    expect(labelledAmount("| Total Paid | Rp59.400 |")).toEqual({ amount: 59400, currency: "IDR" });
   });
 });
 

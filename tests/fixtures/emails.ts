@@ -263,3 +263,9 @@ export const uobPaynowCoinhako: IncomingEmail = {
   ...base, messageId: "uobinv1", from: "unialerts@uobgroup.com", subject: "UOB Personal Internet Banking Notification Alerts", date: "2026-11-28T09:57:25Z",
   text: "You made a PayNow transfer of SGD 2000.00 to SBI COINHAKO TECH PL (UEN ending RSGD) on your a/c ending 1111 at 5:57PM SGT, 28 Nov 26. If unauthorised, call UOB 24/7 Fraud Hotline.",
 };
+
+// Grab Indonesia: "Rp59.400" (dot = thousands separator, no cents)
+export const grabJakarta: IncomingEmail = {
+  ...base, messageId: "grabid1", from: "Grab <no-reply@grab.com>", subject: "Your Grab E-Receipt", date: "2026-11-29T05:28:23Z",
+  text: " Grab E-Receipt\n\n| |\n| Car Premium | |\n\n| |\n| Hope you enjoyed your ride! Picked up on 29 November 2026 Booking ID: A-XXXX | |\n\n| |\n| Total Paid | Rp59.400 |\n\nBreakdown\n\n| Fare | 52.000 |\n| Platform Fee | 1.000 |\n| Foreign service fee | 4.400 |\n\n| Total Paid | 59.400 |\n\n| Passenger Profile PERSONAL | Paid by |\n| | 9742 | 59.400 |",
+};

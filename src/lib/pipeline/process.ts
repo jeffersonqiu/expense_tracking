@@ -2,7 +2,7 @@ import type { IncomingEmail, ParsedTxn } from "./types";
 import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
-import { amountAppearsIn, compactBody, labelledAmount, senderName } from "./text";
+import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount } from "./text";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey } from "./categorize";
 
 export interface ProcessContext {
@@ -112,12 +112,12 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
     // The AI's amount must be written in the email; otherwise use the amount the email labels.
     let amount = x.amount;
     let currency = x.currency;
-    if (amount == null || !currency || !amountAppearsIn(email.text + " " + email.subject, amount)) {
+    if (amount == null || !currency || !amountAppearsIn(email.text + " " + email.subject, amount) || !plausibleAmount(amount, currency)) {
       const labelled = labelledAmount(email.text);
       amount = labelled?.amount;
       currency = labelled?.currency ?? currency;
     }
-    if (amount == null || !currency) needsManualAmount = true;
+    if (amount == null || !currency || !plausibleAmount(amount, currency)) needsManualAmount = true;
     txns = [{
       occurredAt: email.date,
       amount: amount ?? 0,

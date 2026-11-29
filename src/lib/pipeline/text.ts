@@ -157,15 +157,16 @@ export function compactBody(text: string): string {
  */
 export function labelledAmount(text: string): { amount: number; currency: string } | null {
   const t = compactBody(text).replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ");
-  const LABELS = ["transaction amount", "total amount", "amount paid", "grand total", "total charged", "you paid", "amount", "total", "charged"];
-  const money = "(?:([A-Z]{3})\\s?|(S\\$|US\\$|\\$|Rp)\\s?)(\\d[\\d,]*(?:\\.\\d{1,2})?)";
+  const LABELS = ["transaction amount", "total amount", "total paid", "amount paid", "grand total", "total charged", "you paid", "amount", "total", "charged"];
+  const money = "(?:([A-Z]{3})\\s?|(S\\$|US\\$|\\$|Rp|RM)\\s?)(\\d(?:[\\d.,]*\\d)?)";
   for (const label of LABELS) {
     const re = new RegExp(`\\b${label}\\b\\s*(?:of\\s*)?[:=]?\\s*${money}`, "i");
     const m = re.exec(t);
     if (!m) continue;
     const currency = m[1]?.toUpperCase() ?? (m[2] ? currencyFromSymbol(m[2]) : null);
-    const amount = parseAmount(m[3]!);
-    if (currency && /^[A-Z]{3}$/.test(currency) && Number.isFinite(amount) && amount > 0) return { amount, currency };
+    if (!currency || !/^[A-Z]{3}$/.test(currency)) continue;
+    const amount = parseAmountFor(m[3]!, currency);
+    if (Number.isFinite(amount) && plausibleAmount(amount, currency)) return { amount, currency };
   }
   return null;
 }
@@ -176,4 +177,30 @@ export function senderName(from: string): string {
   if (display && !display.includes("@")) return display;
   const domain = /@([^>\s]+)/.exec(from)?.[1] ?? from;
   return domain.replace(/^(mail|email|alerts?|notifications?|noreply)\./i, "").split(".")[0] ?? from;
+}
+
+/** Currencies written without cents: "Rp59.400" is fifty-nine thousand four hundred. */
+export const ZERO_DECIMAL = new Set(["IDR", "JPY", "KRW", "VND", "CLP", "ISK", "HUF", "TWD", "UGX", "PYG"]);
+
+/** Smallest believable purchase per currency (base units); below this the amount was misread. */
+const MIN_PLAUSIBLE: Record<string, number> = { IDR: 1000, VND: 1000, KRW: 100, JPY: 10 };
+export function plausibleAmount(amount: number, currency: string): boolean {
+  return amount > 0 && amount >= (MIN_PLAUSIBLE[currency] ?? 0.01);
+}
+
+/**
+ * Amount as written in the email, respecting the currency's convention:
+ *   "59.400" IDR -> 59400 (dot = thousands), "1.234.567" -> 1234567,
+ *   "1.234,56" EUR -> 1234.56 (comma = decimal), "1,234.50" SGD -> 1234.5.
+ */
+export function parseAmountFor(raw: string, currency: string | null | undefined): number {
+  const s = raw.replace(/\s/g, "");
+  if (!/^\d[\d.,]*$/.test(s)) return Number.NaN;
+  const cur = (currency ?? "").toUpperCase();
+  if (/^\d{1,3}(\.\d{3})+$/.test(s) && (ZERO_DECIMAL.has(cur) || (s.match(/\./g)?.length ?? 0) > 1)) {
+    return Number(s.replace(/\./g, ""));
+  }
+  if (/^\d{1,3}(\.\d{3})*,\d{1,2}$/.test(s)) return Math.round(Number(s.replace(/\./g, "").replace(",", ".")) * 100) / 100;
+  if (ZERO_DECIMAL.has(cur) && /^\d{1,3}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, ""));
+  return parseAmount(s);
 }

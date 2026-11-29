@@ -1,12 +1,13 @@
 import type { IncomingEmail, ParseResult, Parser, ParsedTxn } from "./types";
-import { compactBody, currencyFromSymbol, flatten, fromDomain, parseAmount, parseSgtDate } from "./text";
+import { compactBody, currencyFromSymbol, flatten, fromDomain, parseAmountFor, parseSgtDate, plausibleAmount } from "./text";
 
 const ok = (parser: string, txns: ParsedTxn[]): ParseResult => ({ type: "transaction", parser, txns });
 const ignore = (parser: string, reason: string): ParseResult => ({ type: "ignored", parser, reason });
 
 function money(currency: string | null | undefined, raw: string | undefined) {
-  const amount = raw ? parseAmount(raw) : Number.NaN;
-  if (!currency || Number.isNaN(amount)) return null;
+  const amount = raw ? parseAmountFor(raw, currency) : Number.NaN;
+  // A misread amount (e.g. "Rp59.400" read as 59.40) is not a believable price: refuse it.
+  if (!currency || Number.isNaN(amount) || !plausibleAmount(amount, currency)) return null;
   return { currency, amount };
 }
 
@@ -233,7 +234,8 @@ export const grab: Parser = {
   parse(e) {
     if (!/receipt/i.test(e.subject)) return ignore("grab", "not a receipt");
     const t = flatten(e.text);
-    const m = /Total Paid \|? ?(S\$|RM|Rp|\$)\s?([\d,]+\.\d{2})/.exec(t) ?? /Total\s*\|?\s*(S\$|RM|Rp|\$)\s?([\d,]+\.\d{2})/.exec(t);
+    // Amount as written, any convention: "S$12.30", "RM8.50", "Rp59.400" (dots = thousands).
+    const m = /Total Paid \|? ?(S\$|RM|Rp|\$)\s?(\d[\d.,]*\d)/.exec(t) ?? /Total\s*\|?\s*(S\$|RM|Rp|\$)\s?(\d[\d.,]*\d)/.exec(t);
     if (!m) return ignore("grab", "receipt without total");
     const mo = money(currencyFromSymbol(m[1]!), m[2]);
     if (!mo) return ignore("grab", "unreadable amount");
