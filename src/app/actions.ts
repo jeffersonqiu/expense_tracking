@@ -38,7 +38,7 @@ const optId = z.string().regex(ID).optional().or(z.literal(""));
 
 const TxnForm = z.object({
   id: optId,
-  decision: z.enum(["accept", "reject", "save"]).default("accept"),
+  decision: z.enum(["accept", "reject", "save", "restore"]).default("accept"),
   occurred_at: z.string(),
   // numeric(14,2) holds up to 999,999,999,999.99 (large IDR/JPY amounts are normal)
   amount: z.coerce.number().min(0).max(999_999_999_999),
@@ -201,8 +201,10 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
     ...(allocation === "trip" && !tripId ? { allocation: "personal" } : {}),
     description: f.description || null,
     needs_manual_amount: false,
-    status: f.decision === "reject" ? "rejected" : f.decision === "accept" ? "confirmed" : undefined,
-    reviewed_at: f.decision === "save" ? undefined : new Date().toISOString(),
+    status: f.decision === "reject" ? "rejected" : f.decision === "accept" ? "confirmed" : f.decision === "restore" ? "pending" : undefined,
+    // Including or restoring a spend that was set aside as a duplicate makes it count again.
+    ...(f.decision === "accept" || f.decision === "restore" ? { duplicate_of: null } : {}),
+    reviewed_at: f.decision === "save" ? undefined : f.decision === "restore" ? null : new Date().toISOString(),
   };
 
   let id = f.id || "";
@@ -235,7 +237,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   }
 
   // Log the decision for the learning loop (what was suggested vs what you chose).
-  if (before || !f.id) {
+  if ((before || !f.id) && f.decision !== "restore") {
     const catName = (cid: string | null | undefined) => categories.find((c) => c.id === cid)?.name ?? null;
     type Sug = { category?: string | null; allocation?: string | null; pot?: string | null; trip?: string | null; bucket?: string | null; confidence?: Record<string, number>; source?: string };
     const suggested: Sug = (before?.suggestion as Sug | null) ?? (before ? {
@@ -278,6 +280,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   if (inline) return id;
   revalidatePath("/", "layout");
   // From the review queue: come back with a short-lived Undo toast for this decision.
+  if (f.decision === "restore") back("/review", "Back in Review", "ok");
   if (returnTo === "/review" && f.decision !== "save") redirect(`/review?done=${id}`);
   if (f.return_to?.startsWith("/") && !f.return_to.startsWith("//")) redirect(f.return_to);
   return id;

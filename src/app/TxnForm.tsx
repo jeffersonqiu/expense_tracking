@@ -278,14 +278,21 @@ export function TxnForm({
           </>
         ) : mode === "new" ? (
           <div className="go"><button className="btn primary" name="decision" value="accept">Add expense</button></div>
+        ) : txn?.status === "rejected" ? (
+          <div className="go">
+            <button className="btn" name="decision" value="restore" formNoValidate>Back to Review</button>
+            <button className="btn primary" name="decision" value="accept">Include</button>
+          </div>
+        ) : txn?.status === "pending" ? (
+          <div className="go">
+            <button className="btn destructive" name="decision" value="reject" formNoValidate>Reject</button>
+            <button className="btn primary" name="decision" value="accept">Accept</button>
+          </div>
         ) : (
-          <>
-            <span className="small faint">{txn?.classifier ? `Captured by ${txn.classifier}${confidence != null ? ` · ${confidence}% confident` : ""}` : ""}</span>
-            <div className="go">
-              {txn?.status !== "rejected" && <button className="btn destructive" name="decision" value="reject" formNoValidate>Reject</button>}
-              <button className="btn primary" name="decision" value={txn?.status === "pending" ? "accept" : "save"}>Save</button>
-            </div>
-          </>
+          <div className="go">
+            <button className="btn destructive" name="decision" value="reject" formNoValidate>Remove</button>
+            <button className="btn primary" name="decision" value="save">Save changes</button>
+          </div>
         )}
       </div>
     </form>
