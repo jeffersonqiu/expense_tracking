@@ -148,7 +148,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {/* People */}
       {isOwner && (
         <>
-          <div className="section-label">Who can sign in</div>
+          <div className="section-label">Members</div>
           <div className="list">
             {(invites.data ?? []).map((i) => (
               <div className="row" key={i.email}>
@@ -221,7 +221,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="section-label">How often you kept the AI&apos;s suggestion</div>
+      <div className="section-label">AI accuracy</div>
       <div className="list">
         {weeks.map((w) => (
           <div className="row" key={w.label}>
@@ -233,7 +233,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         ))}
       </div>
 
-      <div className="section-label">What it has learned</div>
+      <div className="section-label">Learned</div>
       <div className="list">
         {(facts.data ?? []).length === 0 && <div className="row empty">Nothing yet. Review some spends, then tap Learn now.</div>}
         {(facts.data ?? []).map((f) => (

@@ -42,7 +42,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
 
       <div className="tiles two">
         <section className="tile">
-          <div className="t-label">You paid</div>
+          <div className="t-label">Personal</div>
           <div className="t-value">{money(tt.personal.total, base)}</div>
           {t.budget != null && (
             <>

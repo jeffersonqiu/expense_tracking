@@ -47,7 +47,7 @@ export default async function GivingPage({ searchParams }: { searchParams: Promi
       <Flash error={sp.error} ok={sp.ok} />
 
       <section className="hero">
-        <div className="h-label">Given this month</div>
+        <div className="h-label">This month</div>
         <div className="h-value">{money(month.total, base)}</div>
         {budget ? (
           <>
@@ -78,7 +78,7 @@ export default async function GivingPage({ searchParams }: { searchParams: Promi
 
       {recipients.length > 0 && (
         <>
-          <h2 className="section-title">To whom</h2>
+          <h2 className="section-title">Recipients</h2>
           <div className="list">
             {recipients.map(([name, v]) => (
               <div className="row" key={name}>

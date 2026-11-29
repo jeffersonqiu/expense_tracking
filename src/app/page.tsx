@@ -82,8 +82,8 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         </Link>
       )}
 
-      <section className="hero" aria-label="Spent this month">
-        <div className="h-label">Spent in {monthName}</div>
+      <section className="hero" aria-label="Total spent">
+        <div className="h-label">{monthName}</div>
         <div className="h-value">{money(split.total, base)}</div>
         <div className="h-foot">
           {prevSplit.total > 0
@@ -92,7 +92,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         </div>
       </section>
 
-      <h2 className="section-title">Where it went</h2>
+      <h2 className="section-title">Spending</h2>
       <div className="list">
         {([
           ["Personal", split.personal, `/transactions?m=${ym}&alloc=personal`, IconPerson],

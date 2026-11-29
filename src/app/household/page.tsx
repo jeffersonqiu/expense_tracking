@@ -139,7 +139,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
         )}
       </form>
 
-      <h2 className="section-title">All household spending this month</h2>
+      <h2 className="section-title">This month</h2>
       <div className="list">
         {(list ?? []).length === 0 && <div className="row empty">No household spending this month.</div>}
         {(list ?? []).map((r) => {

@@ -58,7 +58,7 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
         )}
       </form>
 
-      <div className="section-label">People who owe you</div>
+      <div className="section-label">Owed to you</div>
       {people.size === 0 && <div className="list"><div className="row empty">Nobody owes you anything.</div></div>}
       {[...people.entries()].map(([person, p]) => (
         <div key={person} style={{ marginBottom: 12 }}>

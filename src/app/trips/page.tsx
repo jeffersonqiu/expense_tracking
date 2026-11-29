@@ -63,7 +63,7 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
         </div>
       )}
       <div className="tiles two">
-        <div className="tile"><div className="t-label">You paid · {year}</div><div className="t-value">{money(yearTotal.personal.total, base)}</div>
+        <div className="tile"><div className="t-label">Personal · {year}</div><div className="t-value">{money(yearTotal.personal.total, base)}</div>
           <div className="t-foot">{yearTrips.filter((t) => t.kind === "personal").length} personal, {yearTrips.filter((t) => t.kind === "business").length} business {yearTrips.length === 1 ? "trip" : "trips"}</div></div>
         <div className="tile"><div className="t-label">Business · {year}</div><div className="t-value">{money(yearTotal.business.total, base)}</div>
           <div className="t-foot">claimable</div></div>
