@@ -9,6 +9,7 @@ export interface Trip {
   links: string | null; things_to_bring: string | null; remarks: string | null;
   baseline_daily: number; baseline_transport: number; baseline_hotels: number; baseline_unsplit: number;
 }
+export interface AdhocBucket { id: string; name: string; yearly_budget: number | null; sort_order: number }
 export interface Project { id: string; household_id: string; name: string; budget: number | null; status: string }
 
 /** Everything most pages need about the signed-in user. Redirects to /login when signed out. */
@@ -18,14 +19,23 @@ export async function getContext() {
   if (!auth.user) redirect("/login");
   const uid = auth.user.id;
 
-  const [profile, categories, households, pending, projects, trips] = await Promise.all([
+  const [profile, categories, households, pending, projects, trips, buckets] = await Promise.all([
     db.from("profiles").select("id, email, display_name, base_currency, is_owner, giving_monthly_budget").eq("id", uid).single(),
     db.from("categories").select("id, name").eq("user_id", uid).order("sort_order"),
     db.from("households").select("id, name, owner_id, monthly_budget, currency"),
     db.from("transactions").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("status", "pending").is("duplicate_of", null),
     db.from("household_projects").select("id, household_id, name, budget, status").order("created_at"),
     db.from("trips").select("*").eq("user_id", uid).order("start_date", { ascending: false }).limit(200),
+    db.from("adhoc_buckets").select("id, name, yearly_budget, sort_order").eq("user_id", uid).order("sort_order").order("created_at"),
   ]);
+  let adhocBuckets = (buckets.data ?? []) as AdhocBucket[];
+  if (!buckets.error && adhocBuckets.length === 0) {
+    // Everyone starts with these two; more can be added from a spend card or the Ad hoc page.
+    const made = await db.from("adhoc_buckets").insert([
+      { user_id: uid, name: "Home & renovation", sort_order: 1 }, { user_id: uid, name: "Other", sort_order: 2 },
+    ]).select("id, name, yearly_budget, sort_order");
+    adhocBuckets = (made.data ?? []) as AdhocBucket[];
+  }
 
   return {
     db,
@@ -39,6 +49,7 @@ export async function getContext() {
       baseline_daily: Number(t.baseline_daily), baseline_transport: Number(t.baseline_transport),
       baseline_hotels: Number(t.baseline_hotels), baseline_unsplit: Number(t.baseline_unsplit),
     })),
+    adhocBuckets: adhocBuckets.map((b) => ({ ...b, yearly_budget: b.yearly_budget == null ? null : Number(b.yearly_budget) })),
     projects: ((projects.data ?? []) as Project[]).map((p) => ({ ...p, budget: p.budget == null ? null : Number(p.budget) })),
   };
 }

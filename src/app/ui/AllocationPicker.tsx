@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { IconBriefcase, IconChart, IconHeart, IconHouse, IconPerson, IconPlane } from "./Icons";
+import { IconBriefcase, IconChart, IconHeart, IconHouse, IconPerson, IconPlane, IconWrench } from "./Icons";
 
 const OPTIONS = [
   { value: "personal", label: "Personal", Icon: IconPerson },
@@ -9,7 +9,8 @@ const OPTIONS = [
   { value: "trip", label: "Trip", Icon: IconPlane },
   { value: "household", label: "Household", Icon: IconHouse },
   { value: "giving", label: "Giving", Icon: IconHeart },
-  { value: "investment", label: "Investment", Icon: IconChart },
+  { value: "investment", label: "Invest", Icon: IconChart },
+  { value: "adhoc", label: "Ad hoc", Icon: IconWrench },
 ] as const;
 
 /**

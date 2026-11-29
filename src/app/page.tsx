@@ -4,7 +4,7 @@ import { givingPeriod, householdMonth, monthSplit, personalMonth } from "@/lib/s
 import { money, sgtDate } from "@/lib/format";
 import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
-import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet } from "./ui/Icons";
+import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet, IconWrench } from "./ui/Icons";
 import { tripTotals, sumTotals } from "@/lib/server/trips";
 
 export default async function Summary({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
@@ -99,6 +99,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           ["Household", split.household, `/household?m=${ym}`, IconHouse],
           ["Giving", split.giving, `/giving?m=${ym}`, IconHeart],
           ["Trips", split.trip, `/transactions?m=${ym}&alloc=trip`, IconPlane],
+          ["Ad hoc", split.adhoc, `/adhoc?y=${ym.slice(0, 4)}`, IconWrench],
         ] as const).map(([label, v, href, Icon]) => (
           <Link className="row" href={href} key={label}>
             <span className="avatar tint"><Icon /></span>

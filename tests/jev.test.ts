@@ -61,7 +61,7 @@ describe("JevDecider", () => {
     expect(d.categoryRanks?.[0]).toBe("Hotels");
     const body = calls[0]!.body;
     expect(Object.keys(body.questions)).toEqual(["category", "allocation", "giving_kind", "pot"]);
-    expect(Object.keys(body.questions.allocation.criteria)).toEqual(["personal", "work", "investment", "giving", "household"]);
+    expect(Object.keys(body.questions.allocation.criteria)).toEqual(["personal", "work", "adhoc", "investment", "giving", "household"]);
     expect(body.state.what_we_know_about_this_user).toEqual(["Hotels in Jakarta in Nov 2026 were work trips"]);
     expect(body.state.similar_past_decisions[0].correction).toContain("Travel -> Hotels");
 

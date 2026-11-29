@@ -17,7 +17,7 @@ export const metadata = { title: "Review · Expenses" };
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; done?: string }> }) {
   const flash = await searchParams;
-  const { db, uid, profile, categories, households, projects, trips, pendingCount } = await getContext();
+  const { db, uid, profile, categories, households, projects, trips, adhocBuckets, pendingCount } = await getContext();
   await reparsePending(adminClient(), uid, profile?.base_currency ?? "SGD").catch((e) => console.error("reparsePending", e));
   // Older waiting spends get the AI's category ranking once (bounded so the page never hangs).
   await Promise.race([
@@ -62,7 +62,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           id: t.id,
           merchant: t.merchant ?? t.merchant_raw ?? "Spend",
           amount: money(t.amount, t.currency),
-          node: <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} frequent={frequent} returnTo="/review" mode="review" />,
+          node: <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} buckets={adhocBuckets} frequent={frequent} returnTo="/review" mode="review" />,
         }))}
       />
     </Shell>

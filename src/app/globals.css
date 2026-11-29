@@ -706,3 +706,12 @@ form:has(select[name="allocation"] option[value="investment"]:checked) .when-not
 .filter-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
 .filter-chip { background: var(--tint); color: var(--on-tint); border-radius: 16px; padding: 6px 12px; font-size: 14px; font-weight: 600; }
 .filter-total { font-weight: 600; margin-left: auto; }
+
+/* Ad hoc allocation: bucket row; seven tiles fit as 4 + 3 */
+.when-adhoc { display: none; }
+form:has(select[name="allocation"] option[value="adhoc"]:checked) .when-adhoc { display: block; }
+.irow.when-newbucket { display: none !important; }
+form:has(select[name="adhoc_bucket_id"] option[value="__new"]:checked) .irow.when-newbucket { display: flex !important; }
+.apick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.atile { font-size: 12px; padding-left: 2px; padding-right: 2px; }
+.focus .atile { min-height: 50px; }

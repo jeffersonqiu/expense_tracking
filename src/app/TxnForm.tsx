@@ -5,6 +5,7 @@ import { AllocationPicker } from "./ui/AllocationPicker";
 import { isHouseholdUtility } from "@/lib/pipeline/categorize";
 import { money, sgtDateTime, toLocalInput } from "@/lib/format";
 import { tripDates } from "@/lib/server/trips";
+import type { AdhocBucket } from "@/lib/server/context";
 import { defaultPot, type Category, type Household, type Project, type Trip } from "@/lib/server/context";
 
 export interface TxnRow {
@@ -23,6 +24,7 @@ export interface TxnRow {
   household_id: string | null;
   household_pot?: string | null;
   giving_kind?: string | null;
+  adhoc_bucket_id?: string | null;
   trip_id?: string | null;
   trip_bucket?: string | null;
   suggestion?: unknown;
@@ -45,6 +47,7 @@ const ALLOCATIONS = [
   { value: "household", label: "Household" },
   { value: "giving", label: "Giving" },
   { value: "investment", label: "Investment" },
+  { value: "adhoc", label: "Ad hoc" },
 ];
 
 const sgtDay = (iso?: string) => new Date(new Date(iso ?? Date.now()).getTime() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -85,8 +88,9 @@ const monoColor = (cat?: string | null) => (cat && CAT_COLORS[cat]) || "#8E8E93"
 
 /** One captured spend: review card, edit form, or manual entry. */
 export function TxnForm({
-  txn, categories, households, projects = [], trips = [], frequent = [], returnTo, mode,
+  txn, categories, households, projects = [], trips = [], frequent = [], buckets = [], returnTo, mode,
 }: {
+  buckets?: AdhocBucket[];
   /** Your most-used category ids, most used first (fallback for quick picks). */
   frequent?: string[];
   txn: TxnRow | null;
@@ -170,6 +174,15 @@ export function TxnForm({
             <span className="irow-value">{sel("giving_kind", txn?.giving_kind ?? "adhoc", [
               { value: "parents", label: "Parents" }, { value: "regular", label: "Regular" }, { value: "adhoc", label: "Ad hoc" },
             ])}</span></label>
+        </div>
+
+        <div className="when-adhoc">
+          <label className="irow"><span className="irow-label">Bucket</span>
+            <span className="irow-value">{sel("adhoc_bucket_id",
+              txn?.adhoc_bucket_id ?? (catName === "House" ? buckets.find((b) => /home|reno/i.test(b.name))?.id : undefined) ?? buckets[0]?.id ?? "__new",
+              buckets.map((b) => ({ value: b.id, label: b.name })), <option value="__new">New bucket…</option>)}</span></label>
+          <label className="irow when-newbucket"><span className="irow-label">Name</span>
+            <span className="irow-value"><input name="new_bucket_name" placeholder="Car" maxLength={60} aria-label="New bucket name" /></span></label>
         </div>
 
         <div className="when-household">

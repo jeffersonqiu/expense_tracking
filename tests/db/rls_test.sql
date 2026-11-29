@@ -126,6 +126,21 @@ update public.transactions set kind = 'spend' where id = '20000000-0000-0000-000
 update public.transactions set allocation = 'investment', kind = 'investment' where id = '20000000-0000-0000-0000-000000000002';
 update public.transactions set allocation = 'personal', kind = 'spend' where id = '20000000-0000-0000-0000-000000000002';
 
+-- Ad hoc: default buckets exist; a spend can go in your own bucket, not someone else's.
+insert into public.adhoc_buckets(user_id, name) values ('00000000-0000-0000-0000-00000000000a', 'Home & renovation') on conflict do nothing;
+update public.transactions set allocation = 'adhoc',
+  adhoc_bucket_id = (select id from public.adhoc_buckets where user_id = '00000000-0000-0000-0000-00000000000a' and name = 'Home & renovation')
+ where id = '20000000-0000-0000-0000-000000000002';
+do $$ begin
+  insert into public.adhoc_buckets(user_id, name) values ('00000000-0000-0000-0000-00000000000b', 'Wife bucket');
+  update public.transactions set adhoc_bucket_id = (select id from public.adhoc_buckets where name = 'Wife bucket')
+   where id = '20000000-0000-0000-0000-000000000002';
+  raise exception 'used another user''s bucket';
+exception when raise_exception then
+  if sqlerrm not like '%another user%' then raise; end if;
+end $$;
+update public.transactions set allocation = 'personal', adhoc_bucket_id = null where id = '20000000-0000-0000-0000-000000000002';
+
 -- Giving needs a branch, and a branch only goes with Giving.
 do $$ begin
   update public.transactions set allocation = 'giving' where id = '20000000-0000-0000-0000-000000000002';

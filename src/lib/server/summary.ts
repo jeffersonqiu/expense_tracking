@@ -127,14 +127,14 @@ export async function givingPeriod(db: SupabaseClient, uid: string, start: strin
 }
 
 export interface MonthSplit {
-  personal: number; household: number; giving: number; trip: number;   // spending
+  personal: number; household: number; giving: number; trip: number; adhoc: number;   // spending
   work: number; investment: number; cardPayments: number;              // not your spending
   total: number;                                                       // personal + household + giving + trip
 }
 
 /**
  * One month split by allocation, so the Summary numbers add up. Spending =
- * personal (your share) + household (everyone in the household) + giving + trips.
+ * personal (your share) + household (everyone in the household) + giving + trips + ad hoc.
  * Work (claimable), investments and card payments are listed but not spending.
  */
 export async function monthSplit(db: SupabaseClient, uid: string, householdId: string | null, start: string, end: string): Promise<MonthSplit> {
@@ -143,7 +143,7 @@ export async function monthSplit(db: SupabaseClient, uid: string, householdId: s
     .select("id, user_id, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, reimbursed_at, shared_shares(amount, settled_at)")
     .or(scope).eq("status", "confirmed").is("duplicate_of", null)
     .gte("occurred_at", start).lt("occurred_at", end).limit(5000);
-  const s: MonthSplit = { personal: 0, household: 0, giving: 0, trip: 0, work: 0, investment: 0, cardPayments: 0, total: 0 };
+  const s: MonthSplit = { personal: 0, household: 0, giving: 0, trip: 0, adhoc: 0, work: 0, investment: 0, cardPayments: 0, total: 0 };
   for (const r of (data ?? []) as SummaryRow[]) {
     const base = Number(r.base_amount ?? 0);
     if (r.kind === "card_payment") { if (r.user_id === uid) s.cardPayments += base; continue; }
@@ -153,8 +153,9 @@ export async function monthSplit(db: SupabaseClient, uid: string, householdId: s
     else if (r.allocation === "work") s.work += spendValue(r.kind, base);
     else if (r.allocation === "giving") s.giving += spendValue(r.kind, base);
     else if (r.allocation === "trip") s.trip += spendValue(r.kind, base);
+    else if (r.allocation === "adhoc") s.adhoc += spendValue(r.kind, base);
     else if (r.allocation === "personal" || r.allocation === "shared") s.personal += myShare(r);
   }
-  s.total = s.personal + s.household + s.giving + s.trip;
+  s.total = s.personal + s.household + s.giving + s.trip + s.adhoc;
   return s;
 }

@@ -19,7 +19,7 @@ import { nearbyTrips, sgtWhen } from "@/lib/pipeline/process";
 import { makeDecider } from "@/lib/server/ingest";
 
 const KINDS = ["spend", "refund", "investment", "transfer", "income", "card_payment", "hold"] as const;
-const ALLOCATIONS = ["personal", "work", "trip", "household", "giving", "investment"] as const;
+const ALLOCATIONS = ["personal", "work", "trip", "household", "giving", "investment", "adhoc"] as const;
 const CLAIM = ["to_claim", "submitted", "reimbursed"] as const;
 
 /** Send the user back to a page with a readable message (server actions must not crash the page). */
@@ -51,6 +51,8 @@ const TxnForm = z.object({
   household_id: optId,
   household_pot: z.enum(["allowance", "bills", "project"]).optional().or(z.literal("")),
   giving_kind: z.enum(["parents", "regular", "adhoc"]).optional().or(z.literal("")),
+  adhoc_bucket_id: z.string().regex(ID).optional().or(z.literal("")).or(z.literal("__new")),
+  new_bucket_name: z.string().trim().max(60).optional(),
   project_id: z.string().regex(ID).optional().or(z.literal("")).or(z.literal("__new")),
   new_project_name: z.string().trim().max(80).optional(),
   trip_id: z.string().regex(ID).optional().or(z.literal("")).or(z.literal("__new")),
@@ -66,7 +68,7 @@ const TxnForm = z.object({
 const FIELD_LABELS: Record<string, string> = {
   amount: "Amount", currency: "Currency (3 letters, e.g. SGD)", kind: "Type", merchant: "Merchant",
   category_id: "Category", allocation: "Allocation", claim_status: "Claim status", household_id: "Household",
-  household_pot: "Household pot", giving_kind: "Giving type", project_id: "Project", new_project_name: "Project name", trip_id: "Trip", new_trip_name: "Trip name", new_trip_start: "Trip start", new_trip_end: "Trip end", trip_bucket: "Trip bucket",
+  household_pot: "Household pot", giving_kind: "Giving type", adhoc_bucket_id: "Bucket", new_bucket_name: "Bucket name", project_id: "Project", new_project_name: "Project name", trip_id: "Trip", new_trip_name: "Trip name", new_trip_start: "Trip start", new_trip_end: "Trip end", trip_bucket: "Trip bucket",
   occurred_at: "Date", id: "Transaction", decision: "Action",
 };
 
@@ -146,6 +148,18 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   // Household pot and project (a new project can be started right from the card)
   const pot = allocation === "household" ? f.household_pot || "allowance" : null;
   const givingKind = allocation === "giving" ? f.giving_kind || "adhoc" : null;
+  // Ad hoc bucket (a new one can be named right from the card).
+  let bucketId: string | null = null;
+  if (allocation === "adhoc") {
+    if (f.adhoc_bucket_id === "__new" && f.new_bucket_name) {
+      const nb = await db.from("adhoc_buckets").upsert({ user_id: uid, name: f.new_bucket_name, sort_order: 50 }, { onConflict: "user_id,name" }).select("id").single();
+      if (nb.error) {
+        console.error("create bucket", nb.error);
+        back(returnTo, "Couldn't create that bucket.");
+      }
+      bucketId = nb.data.id;
+    } else if (f.adhoc_bucket_id && f.adhoc_bucket_id !== "__new") bucketId = f.adhoc_bucket_id;
+  }
   let projectId: string | null = null;
   if (pot === "project") {
     if (f.project_id && f.project_id !== "__new") projectId = f.project_id;
@@ -180,6 +194,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
     household_id: allocation === "household" ? f.household_id || null : null,
     household_pot: pot,
     giving_kind: givingKind,
+    adhoc_bucket_id: bucketId,
     project_id: projectId,
     trip_id: tripId,
     trip_bucket: tripId ? f.trip_bucket || "daily" : null,
@@ -656,4 +671,25 @@ export async function saveGivingBudget(fd: FormData) {
   }
   revalidatePath("/", "layout");
   back("/giving", budget ? "Giving budget saved." : "Giving budget cleared.", "ok");
+}
+
+/** Ad hoc bucket: rename or set a yearly budget (empty clears it); id "" creates one. */
+export async function saveBucket(fd: FormData) {
+  const { db, uid } = await getContext();
+  const id = str(fd, "id");
+  const name = str(fd, "name").slice(0, 60);
+  const raw = str(fd, "budget").replace(/,/g, "");
+  const budget = raw ? Number(raw) : null;
+  const backTo = `/adhoc?y=${str(fd, "y") || new Date().getFullYear()}`;
+  if (!name) back(backTo, "Name needed.");
+  if (budget != null && (!Number.isFinite(budget) || budget < 0)) back(backTo, "Budget must be a positive number.");
+  const res = id
+    ? await db.from("adhoc_buckets").update({ name, yearly_budget: budget }).eq("id", id).eq("user_id", uid)
+    : await db.from("adhoc_buckets").insert({ user_id: uid, name, yearly_budget: budget, sort_order: 50 });
+  if (res.error) {
+    console.error("saveBucket", res.error);
+    back(backTo, res.error.code === "23505" ? "That bucket already exists." : "Couldn't save the bucket.");
+  }
+  revalidatePath("/", "layout");
+  back(backTo, "Saved", "ok");
 }

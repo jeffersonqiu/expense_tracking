@@ -23,11 +23,11 @@ function dayLabel(key: string) {
   return new Intl.DateTimeFormat("en-SG", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(key + "T00:00:00Z"));
 }
 
-const ALLOC_LABEL: Record<string, string> = { personal: "Personal", work: "Work", trip: "Trips", household: "Household", giving: "Giving", investment: "Invested" };
+const ALLOC_LABEL: Record<string, string> = { personal: "Personal", work: "Work", trip: "Trips", household: "Household", giving: "Giving", investment: "Invested", adhoc: "Ad hoc" };
 
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ m?: string; status?: string; alloc?: string; cat?: string; error?: string; ok?: string }> }) {
   const sp = await searchParams;
-  const { db, uid, profile, categories, households, projects, trips, pendingCount } = await getContext();
+  const { db, uid, profile, categories, households, projects, trips, adhocBuckets, pendingCount } = await getContext();
   const { ym, start, end } = monthRange(sp.m);
   const status = sp.status === "rejected" ? "rejected" : sp.status === "cards" ? "cards" : "confirmed";
   let q = db.from("transactions")
@@ -114,7 +114,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
 
       <details className="addmore">
         <summary className="btn" style={{ width: "100%" }}><IconPlus />Add expense with details</summary>
-        <TxnForm txn={null} categories={categories} households={households} projects={projects} trips={trips} frequent={await frequentCategories(db, uid)} returnTo="/transactions" mode="new" />
+        <TxnForm txn={null} categories={categories} households={households} projects={projects} trips={trips} buckets={adhocBuckets} frequent={await frequentCategories(db, uid)} returnTo="/transactions" mode="new" />
       </details>
     </Shell>
   );
