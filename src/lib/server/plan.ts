@@ -39,7 +39,7 @@ export async function planMonth(db: SupabaseClient, uid: string, householdId: st
     if (r.allocation !== "household" && r.user_id !== uid) continue;
     const value = r.allocation === "personal" || r.allocation === "shared" ? myShare(r) : spendValue(r.kind, r.base_amount == null ? null : Number(r.base_amount));
     if (!value) continue;
-    txns.push({ occurred_at: r.occurred_at, merchant: r.merchant, value, allocation: r.allocation, category_id: r.category_id, household_pot: r.household_pot, giving_kind: r.giving_kind, adhoc_bucket_id: r.adhoc_bucket_id });
+    txns.push({ id: r.id, occurred_at: r.occurred_at, merchant: r.merchant, value, allocation: r.allocation, category_id: r.category_id, household_pot: r.household_pot, giving_kind: r.giving_kind, adhoc_bucket_id: r.adhoc_bucket_id });
   }
   return planRows(lines, txns, monthStart);
 }

@@ -22,6 +22,7 @@ export interface PlanLine {
  *   none                not captured (keywords only)
  */
 export interface PlanTxn {
+  id?: string;
   occurred_at: string;
   merchant: string | null;
   value: number;            // your share, base currency, refunds negative
@@ -80,6 +81,7 @@ export interface PlanRow {
   budget: number;      // this month, or the whole year for "year" rows
   actual: number;      // this month, or year to date
   lineIds: string[];
+  txns: PlanTxn[];     // what counted, newest first
 }
 
 /**
@@ -96,7 +98,7 @@ export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string)
     const r = rows.get(k);
     const budget = l.amount * (l.period === "year" ? 12 : 1);
     if (r) { r.name += ` + ${l.name}`; r.budget += budget; r.lineIds.push(l.id); }
-    else rows.set(k, { key: k, grp: l.grp, name: l.name, period: l.period, budget, actual: 0, lineIds: [l.id] });
+    else rows.set(k, { key: k, grp: l.grp, name: l.name, period: l.period, budget, actual: 0, lineIds: [l.id], txns: [] });
   }
   let unplanned = 0;
   let unplannedMonth = 0;
@@ -109,9 +111,10 @@ export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string)
       continue;
     }
     const r = rows.get(rowKey(l))!;
-    if (r.period === "year" || inMonth) r.actual += t.value;
+    if (r.period === "year" || inMonth) { r.actual += t.value; r.txns.push(t); }
   }
   const list = [...rows.values()];
+  for (const r of list) r.txns.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   const monthRows = list.filter((r) => r.period === "month");
   return {
     rows: list,
@@ -133,13 +136,11 @@ export const TEMPLATE: { grp: string; name: string; source: string; period?: "ye
   { grp: "Personal", name: "Subscriptions", source: "cat", category: ["Subscription", "Subscriptions"] },
   { grp: "Family", name: "Parents", source: "giving:parents" },
   { grp: "Family", name: "Holiday", source: "trip", period: "year" },
-  { grp: "Misc", name: "Miscellaneous", source: "adhoc", period: "year" },
-  { grp: "Misc", name: "Donation", source: "giving:regular" },
-  { grp: "Fixed", name: "AXA", source: "none", keywords: "axa" },
-  { grp: "Fixed", name: "Singlife", source: "none", keywords: "singlife" },
-  { grp: "Fixed", name: "NTUC Income", source: "none", keywords: "ntuc income, income insurance" },
-  { grp: "Fixed", name: "Income tax", source: "none", keywords: "iras" },
-  { grp: "Fixed", name: "Property tax", source: "none" },
+  { grp: "Misc. and Donation", name: "Miscellaneous", source: "adhoc", period: "year" },
+  { grp: "Misc. and Donation", name: "Donation", source: "giving:regular" },
+  { grp: "Insurance", name: "AXA", source: "none", keywords: "axa" },
+  { grp: "Insurance", name: "Singlife", source: "none", keywords: "singlife" },
+  { grp: "Insurance", name: "NTUC Income", source: "none", keywords: "ntuc income, income insurance" },
 ];
 
 /** Choices for a line's source, for the editor. */
@@ -160,4 +161,21 @@ export function sourceOptions(categories: { id: string; name: string }[], bucket
     ...buckets.map((b) => ({ value: `adhoc:${b.id}`, label: `Ad hoc · ${b.name}` })),
     { value: "none", label: "Not captured" },
   ];
+}
+
+export interface PlanGroup { name: string; budget: number; actual: number; rows: PlanRow[] }
+
+/**
+ * Top-level view: monthly rows grouped in plan order, and yearly rows on their own
+ * (a year's budget can't be added to a month's).
+ */
+export function planGroups(rows: PlanRow[]): { groups: PlanGroup[]; yearly: PlanRow[] } {
+  const groups = new Map<string, PlanGroup>();
+  for (const r of rows) {
+    if (r.period !== "month") continue;
+    const g = groups.get(r.grp) ?? { name: r.grp || "Other", budget: 0, actual: 0, rows: [] };
+    g.budget += r.budget; g.actual += r.actual; g.rows.push(r);
+    groups.set(r.grp, g);
+  }
+  return { groups: [...groups.values()], yearly: rows.filter((r) => r.period === "year") };
 }

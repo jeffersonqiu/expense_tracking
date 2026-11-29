@@ -731,3 +731,14 @@ form:has(select[name="adhoc_bucket_id"] option[value="__new"]:checked) .irow.whe
 .pline:has(.tog:checked) .ptoggle svg { transform: rotate(90deg); }
 .popts { display: none; padding: 4px 16px 14px; }
 .pline:has(.tog:checked) .popts { display: block; }
+
+/* Budget groups: a group row opens to its lines */
+.pgroup > summary { list-style: none; cursor: pointer; }
+.pgroup > summary::-webkit-details-marker { display: none; }
+.pgroup > summary .chev { transition: transform 0.15s; }
+.pgroup[open] > summary .chev { transform: rotate(90deg); }
+.pgroup + .pgroup::before { content: ""; display: block; margin-left: 16px; border-top: 0.5px solid var(--sep); }
+.pgroup-lines { background: var(--fill); }
+.pgroup-lines .row { padding-left: 28px; }
+.pgroup-lines .row .title { font-weight: 400; }
+.pgroup-lines .row::before { left: 28px; }

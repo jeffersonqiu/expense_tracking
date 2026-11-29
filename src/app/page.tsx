@@ -7,6 +7,7 @@ import { MonthStepper, monthLabel } from "./ui/MonthStepper";
 import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet, IconWrench } from "./ui/Icons";
 import { tripTotals, sumTotals } from "@/lib/server/trips";
 import { getPlanLines, planMonth } from "@/lib/server/plan";
+import { PlanList } from "./plan/PlanList";
 
 export default async function Summary({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const sp = await searchParams;
@@ -140,21 +141,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
             <div className="bar-track" style={{ margin: "8px 0 6px" }}><div className="bar-fill" style={{ width: `${plan.monthBudget > 0 ? Math.min(100, (plan.monthActual / plan.monthBudget) * 100) : 0}%`, background: plan.monthActual > plan.monthBudget ? "var(--bad)" : undefined }} /></div>
             <div className="h-foot">{plan.monthActual > plan.monthBudget ? <span className="bad">{money(plan.monthActual - plan.monthBudget, base)} over</span> : `${money(plan.monthBudget - plan.monthActual, base)} left`} of {money(plan.monthBudget, base)}</div>
           </Link>
-          <div className="list bars">
-            {plan.rows.filter((r) => r.budget > 0 || r.actual !== 0).map((r) => (
-              <Link className="row" href={`/plan?m=${ym}`} key={r.key}>
-                <div className="main">
-                  <div className="title">{r.name}</div>
-                  {r.period === "year" && <div className="subtitle">{ym.slice(0, 4)}</div>}
-                </div>
-                <div className="trail num">
-                  <span className={r.actual > r.budget ? "bad" : undefined}>{money(r.actual, base)}</span>
-                  <span className="small faint"> / {money(r.budget, base)}</span>
-                </div>
-                <div className="bar-track"><div className="bar-fill" style={{ width: `${r.budget > 0 ? Math.min(100, (r.actual / r.budget) * 100) : 100}%`, background: r.actual > r.budget ? "var(--bad)" : undefined }} /></div>
-              </Link>
-            ))}
-          </div>
+          <PlanList rows={plan.rows} base={base} ym={ym} />
         </>
       ) : (
         <div className="list">

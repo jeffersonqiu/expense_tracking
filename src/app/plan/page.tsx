@@ -5,16 +5,9 @@ import { money } from "@/lib/format";
 import { Shell, Header } from "../ui/Shell";
 import { MonthStepper, monthLabel } from "../ui/MonthStepper";
 import { Flash } from "../Flash";
+import { PlanList } from "./PlanList";
 
 export const metadata = { title: "Plan · Expenses" };
-
-function Bar({ actual, budget }: { actual: number; budget: number }) {
-  return (
-    <div className="bar-track">
-      <div className="bar-fill" style={{ width: `${budget > 0 ? Math.min(100, (actual / budget) * 100) : actual > 0 ? 100 : 0}%`, background: actual > budget ? "var(--bad)" : undefined }} />
-    </div>
-  );
-}
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ m?: string; ok?: string; error?: string }> }) {
   const sp = await searchParams;
@@ -23,7 +16,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const { ym, start, end } = monthRange(sp.m);
   const lines = await getPlanLines(db, uid, categories);
   const plan = await planMonth(db, uid, households[0]?.id ?? null, lines, ym, start, end);
-  const groups = [...new Set(plan.rows.map((r) => r.grp))];
   const monthName = monthLabel(ym).split(" ")[0];
   const left = plan.monthBudget - plan.monthActual;
 
@@ -44,26 +36,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <div className="h-foot">{left < 0 ? <span className="bad">{money(-left, base)} over</span> : `${money(left, base)} left`} of {money(plan.monthBudget, base)}</div>
       </section>
 
-      {groups.map((g) => (
-        <section key={g}>
-          <h2 className="section-title">{g || "Other"}</h2>
-          <div className="list bars">
-            {plan.rows.filter((r) => r.grp === g).map((r) => (
-              <div className="row" key={r.key}>
-                <div className="main">
-                  <div className="title">{r.name}</div>
-                  {r.period === "year" && <div className="subtitle">{ym.slice(0, 4)}</div>}
-                </div>
-                <div className="trail num">
-                  <span className={r.actual > r.budget ? "bad" : undefined}>{money(r.actual, base)}</span>
-                  <span className="small faint"> / {money(r.budget, base)}</span>
-                </div>
-                <Bar actual={r.actual} budget={r.budget} />
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
+      <div style={{ marginTop: 20 }}><PlanList rows={plan.rows} base={base} ym={ym} /></div>
 
       {plan.unplanned !== 0 && (
         <>
