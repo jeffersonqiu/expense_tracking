@@ -630,3 +630,21 @@ form:has(select[name="allocation"] option[value="investment"]:checked) .when-not
 .qchip-spark { font-size: 11px; opacity: 0.9; }
 .qchip.more { color: var(--tint); background: transparent; box-shadow: inset 0 0 0 1px var(--sep); }
 .qchip.more select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 16px; }
+
+/* Allocation: all six visible, suggested one pre-selected */
+.apick-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.apick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.atile {
+  position: relative; appearance: none; border: 0; cursor: pointer; font: inherit;
+  min-height: 64px; padding: 10px 4px 8px; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: var(--fill); color: var(--label); font-size: 13px; font-weight: 500; line-height: 16px;
+  -webkit-tap-highlight-color: transparent; transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.atile svg { width: 22px; height: 22px; color: var(--tint); }
+.atile:active { transform: scale(0.97); }
+.atile.on { background: var(--tint); color: var(--on-tint); }
+.atile.on svg { color: var(--on-tint); }
+.atile:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.atile-spark { position: absolute; top: 6px; right: 8px; font-size: 10px; color: var(--tint); }
+.atile.on .atile-spark { color: var(--on-tint); }

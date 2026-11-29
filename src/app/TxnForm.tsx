@@ -1,6 +1,7 @@
 import { saveTransaction } from "./actions";
 import { DateRange } from "./ui/DateRange";
 import { CategoryPicker } from "./ui/CategoryPicker";
+import { AllocationPicker } from "./ui/AllocationPicker";
 import { isHouseholdUtility } from "@/lib/pipeline/categorize";
 import { money, sgtDateTime, toLocalInput } from "@/lib/format";
 import { tripDates } from "@/lib/server/trips";
@@ -150,8 +151,10 @@ export function TxnForm({
       )}
 
       <div className="igroup">
-        <label className="irow"><span className="irow-label">Allocation</span>
-          <span className="irow-value">{sel("allocation", allocation, ALLOCATIONS)}</span></label>
+        <div className="irow irow-stack"><span className="irow-label">Allocation</span>
+          <AllocationPicker value={allocation === "shared" ? "personal" : allocation}
+            suggested={mode === "review" && txn?.classifier !== "manual" ? (allocation === "shared" ? "personal" : allocation) : null} />
+        </div>
 
         <div className="when-work">
           <label className="irow"><span className="irow-label">Claim</span>
