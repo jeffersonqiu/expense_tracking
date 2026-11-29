@@ -23,7 +23,7 @@ export function SwipeCard({ children }: { children: React.ReactNode }) {
   function onPointerDown(e: React.PointerEvent) {
     if (e.pointerType === "mouse" || leaving) return;
     const t = e.target as HTMLElement;
-    if (t.closest("input[type=text], input[type=number], input[type=datetime-local], input:not([type]), select, textarea, pre")) return;
+    if (t.closest("input[type=text], input[type=number], input[type=datetime-local], input:not([type]), select, textarea, pre, .qpick-line")) return; // the category line scrolls sideways
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     swiping.current = false;
   }

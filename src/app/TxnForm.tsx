@@ -131,9 +131,9 @@ export function TxnForm({
           <div className="tx-mono" aria-hidden="true" style={{ background: monoColor(txn.allocation === "giving" ? "Giving" : catName) }}>{(txn.merchant ?? txn.merchant_raw ?? "?").trim().charAt(0).toUpperCase()}</div>
           <div className="tx-merchant">{txn.merchant ?? txn.merchant_raw ?? "Unknown merchant"}</div>
           <div className={`tx-amount${amountSigned < 0 ? " good" : ""}`}>{money(amountSigned, txn.currency)}</div>
-          {showConv && <div className="tx-conv">{money(txn.base_amount ?? null, txn.base_currency)}</div>}
           <div className="tx-meta">
             {[
+              showConv ? money(txn.base_amount ?? null, txn.base_currency) : null,
               sgtDateTime(txn.occurred_at),
               txn.payment_method,
               txn.description?.startsWith("Received ") ? txn.description.split(" · ")[0] : null,
@@ -151,7 +151,7 @@ export function TxnForm({
       )}
 
       <div className="igroup">
-        <div className="irow irow-stack"><span className="irow-label">Allocation</span>
+        <div className="irow irow-stack irow-alloc"><span className="irow-label opt-label">Allocation</span>
           <AllocationPicker value={allocation === "shared" ? "personal" : allocation}
             suggested={mode === "review" && txn?.classifier !== "manual" ? (allocation === "shared" ? "personal" : allocation) : null} />
         </div>
@@ -217,7 +217,7 @@ export function TxnForm({
         </div>
 
         <div className="when-not-giving">
-          <div className="irow irow-stack"><span className="irow-label">Category</span>
+          <div className="irow irow-cat"><span className="irow-label opt-label">Category</span>
             <CategoryPicker name="category_id" categories={pickable} quick={quick} value={txn?.category_id ?? ""}
               suggested={suggested ? txn!.category_id : null} />
           </div>

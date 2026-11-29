@@ -648,3 +648,43 @@ form:has(select[name="allocation"] option[value="investment"]:checked) .when-not
 .atile:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 .atile-spark { position: absolute; top: 6px; right: 8px; font-size: 10px; color: var(--tint); }
 .atile.on .atile-spark { color: var(--on-tint); }
+
+/* ===== Everything important in one view ===== */
+.focus-head { margin: 4px 0 8px; align-items: baseline; }
+.focus-head > div { display: flex; align-items: baseline; gap: 10px; }
+.focus-head h1 { font-size: 28px; line-height: 34px; }
+.focus-head .sub { margin: 0; font-size: 15px; }
+.focus-tools { margin-top: 0; align-self: center; }
+.focus .tx-hero { padding: 4px 16px 14px; }
+.focus .tx-mono { width: 40px; height: 40px; font-size: 18px; margin-bottom: 6px; }
+.focus .tx-merchant { font-size: 15px; line-height: 20px; }
+.focus .tx-amount { font-size: 34px; line-height: 40px; margin-top: 2px; }
+.focus .tx-meta { margin-top: 4px; }
+.focus .tx-pills { margin-top: 6px; }
+.focus .opt-label { display: none; }
+.focus .irow-alloc { padding-top: 10px; padding-bottom: 10px; }
+.focus .atile { min-height: 52px; padding: 6px 4px; gap: 2px; font-size: 12px; line-height: 14px; }
+.focus .atile svg { width: 20px; height: 20px; }
+.focus .igroup-more { margin-top: 12px; }
+.focus .igroup-more > summary { padding-bottom: 4px; }
+.focus .review .actions { margin-top: 12px; padding-top: 10px; padding-bottom: 10px; }
+.focus .review .actions .go .btn { min-height: 46px; }
+
+/* Category: one line, swipe for more, chevron expands to all */
+.irow-cat { gap: 8px; padding-top: 8px; padding-bottom: 8px; cursor: default; }
+.irow-cat:active { background: none; }
+.qpick { display: flex; align-items: flex-start; gap: 4px; min-width: 0; flex: 1; }
+.qpick-line {
+  display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; min-width: 0; flex: 1;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+.qpick-line::-webkit-scrollbar { display: none; }
+.qpick-line .qchip { flex: none; }
+.qpick.open .qpick-line { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.qpick-toggle {
+  appearance: none; border: 0; background: none; color: var(--tint); cursor: pointer;
+  width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 18px;
+}
+.qpick-toggle:active { background: var(--fill); }

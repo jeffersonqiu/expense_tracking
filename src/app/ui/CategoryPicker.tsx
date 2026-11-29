@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 /**
- * Category quick picks: the likeliest few as chips (AI's pick first, marked ✦),
- * and "More" opening the native menu for the rest. One hidden field holds the value.
+ * Category on one line: the likeliest picks first (AI's pick marked ✦), swipe for
+ * more, and a chevron that expands to every category. One hidden field holds the value.
  */
 export function CategoryPicker({ name, categories, quick, value, suggested }: {
   name: string;
@@ -14,28 +14,29 @@ export function CategoryPicker({ name, categories, quick, value, suggested }: {
   suggested?: string | null;
 }) {
   const [v, setV] = useState(value);
+  const [open, setOpen] = useState(false);
   const byId = new Map(categories.map((c) => [c.id, c.name]));
-  // Keep a category picked from "More" visible as a chip.
-  const chips = v && !quick.includes(v) && byId.has(v) ? [...quick.slice(0, 3), v] : quick;
+  const first = [...new Set([...(v && byId.has(v) && !quick.includes(v) ? [v] : []), ...quick])].filter((id) => byId.has(id));
+  const order = [...first, ...categories.map((c) => c.id).filter((id) => !first.includes(id))];
+  const chip = (id: string) => (
+    <button key={id} type="button" role="radio" aria-checked={v === id}
+      className={`qchip${v === id ? " on" : ""}`} onClick={() => setV(v === id ? "" : id)}>
+      {id === suggested && <span className="qchip-spark" aria-label="Suggested">✦</span>}
+      {byId.get(id)}
+    </button>
+  );
   return (
-    <div className="qpick">
+    <div className={`qpick${open ? " open" : ""}`}>
       <input type="hidden" name={name} value={v} />
-      <div className="qpick-chips" role="radiogroup" aria-label="Category">
-        {chips.filter((id) => byId.has(id)).map((id) => (
-          <button key={id} type="button" role="radio" aria-checked={v === id}
-            className={`qchip${v === id ? " on" : ""}`} onClick={() => setV(v === id ? "" : id)}>
-            {id === suggested && <span className="qchip-spark" aria-label="Suggested">✦</span>}
-            {byId.get(id)}
-          </button>
-        ))}
-        <label className="qchip more">
-          More
-          <select aria-label="All categories" value={v} onChange={(e) => setV(e.target.value)}>
-            <option value="">None</option>
-            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+      <div className="qpick-line" role="radiogroup" aria-label="Category">
+        {(open ? order : order).map(chip)}
       </div>
+      <button type="button" className="qpick-toggle" aria-expanded={open} aria-label={open ? "Show fewer categories" : "Show all categories"}
+        onClick={() => setOpen((o) => !o)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+        </svg>
+      </button>
     </div>
   );
 }
