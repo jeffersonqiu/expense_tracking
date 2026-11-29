@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { getContext, monthRange, shiftMonth } from "@/lib/server/context";
-import { givingPeriod, householdMonth, monthSplit, personalMonth } from "@/lib/server/summary";
+import { householdMonth, monthSplit, personalMonth } from "@/lib/server/summary";
 import { money, sgtDate } from "@/lib/format";
 import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
-import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconSummary, IconWallet, IconWrench } from "./ui/Icons";
+import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet, IconWrench } from "./ui/Icons";
 import { tripTotals, sumTotals } from "@/lib/server/trips";
 import { getPlanLines, planMonth } from "@/lib/server/plan";
 
@@ -15,8 +15,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const { ym, start, end } = monthRange(sp.m);
   const prev = monthRange(shiftMonth(ym, -1));
   const hh = households[0];
-  const givingBudget = profile?.giving_monthly_budget == null ? null : Number(profile.giving_monthly_budget);
-  const giving = await givingPeriod(db, uid, start, end);
 
   const [personal, prevPersonal, household, heartbeat, claims, shares, owed, recent, cardPay, invested] = await Promise.all([
     personalMonth(db, uid, start, end),
@@ -60,8 +58,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const prevName = monthLabel(prev.ym).split(" ")[0];
   const planLines = await getPlanLines(db, uid, categories);
   const plan = planLines.some((l) => l.amount > 0) ? await planMonth(db, uid, hh?.id ?? null, planLines, ym, start, end) : null;
-  const spent = household?.spent ?? 0;
-  const budget = hh?.monthly_budget ?? 0;
 
   return (
     <Shell active="summary" pending={pendingCount}>
@@ -133,49 +129,57 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         ))}
       </div>
 
-      <h2 className="section-title">Budgets</h2>
-      <div className="tiles">
-        <Link href={`/plan?m=${ym}`} className="tile">
-          <div className="t-label"><IconSummary />Plan</div>
-          {plan ? (
-            <>
-              <div className="t-value">{money(plan.monthActual, base)}</div>
-              <div className="bar-track" style={{ margin: "6px 0 4px" }}><div className="bar-fill" style={{ width: `${plan.monthBudget > 0 ? Math.min(100, (plan.monthActual / plan.monthBudget) * 100) : 0}%`, background: plan.monthActual > plan.monthBudget ? "var(--bad)" : undefined }} /></div>
-              <div className="t-foot">{plan.monthActual > plan.monthBudget ? <span className="bad">{money(plan.monthActual - plan.monthBudget, base)} over</span> : `${money(plan.monthBudget - plan.monthActual, base)} left`} of {money(plan.monthBudget, base)}</div>
-            </>
-          ) : <div className="t-foot">no plan</div>}
-        </Link>
-        {hh && (
-          <Link href={`/household?m=${ym}`} className="tile">
-            <div className="t-label"><IconHouse />{hh.name} allowance</div>
-            <div className="t-value">{money(spent, hh.currency)}</div>
-            <div className="bar-track" style={{ margin: "6px 0 4px" }}><div className="bar-fill" style={{ width: `${Math.min(100, budget ? (spent / budget) * 100 : 0)}%`, background: spent > budget ? "var(--bad)" : undefined }} /></div>
-            <div className="t-foot">{spent > budget ? <span className="bad">{money(spent - budget, hh.currency)} over</span> : `${money(budget - spent, hh.currency)} left`} of {money(budget, hh.currency)}</div>
+      <h2 className="section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        Budgets <Link href={plan ? `/plan?m=${ym}` : "/plan/edit"} className="small" style={{ fontWeight: 500 }}>{plan ? "Plan" : "Set up"}</Link>
+      </h2>
+      {plan ? (
+        <>
+          <Link href={`/plan?m=${ym}`} className="hero" style={{ display: "block", color: "var(--label)" }}>
+            <div className="h-label">{monthName} · monthly</div>
+            <div className="h-value" style={{ fontSize: 30 }}>{money(plan.monthActual, base)}</div>
+            <div className="bar-track" style={{ margin: "8px 0 6px" }}><div className="bar-fill" style={{ width: `${plan.monthBudget > 0 ? Math.min(100, (plan.monthActual / plan.monthBudget) * 100) : 0}%`, background: plan.monthActual > plan.monthBudget ? "var(--bad)" : undefined }} /></div>
+            <div className="h-foot">{plan.monthActual > plan.monthBudget ? <span className="bad">{money(plan.monthActual - plan.monthBudget, base)} over</span> : `${money(plan.monthBudget - plan.monthActual, base)} left`} of {money(plan.monthBudget, base)}</div>
           </Link>
-        )}
-        <Link href={`/giving?m=${ym}`} className="tile">
-          <div className="t-label"><IconHeart />Giving</div>
-          <div className="t-value">{money(giving.total, base)}</div>
-          {givingBudget != null && givingBudget > 0 ? (
-            <>
-              <div className="bar-track" style={{ margin: "6px 0 4px" }}><div className="bar-fill" style={{ width: `${Math.min(100, (giving.total / givingBudget) * 100)}%`, background: giving.total > givingBudget ? "var(--bad)" : undefined }} /></div>
-              <div className="t-foot">{giving.total > givingBudget ? <span className="bad">{money(giving.total - givingBudget, base)} over</span> : `${money(givingBudget - giving.total, base)} left`} of {money(givingBudget, base)}</div>
-            </>
-          ) : <div className="t-foot">no budget</div>}
-        </Link>
-        {owedToMe > 0 && (
-          <Link href="/balances" className="tile">
-            <div className="t-label"><IconPeople />Owed to you</div>
-            <div className="t-value">{money(owedToMe, base)}</div>
+          <div className="list bars">
+            {plan.rows.filter((r) => r.budget > 0 || r.actual !== 0).map((r) => (
+              <Link className="row" href={`/plan?m=${ym}`} key={r.key}>
+                <div className="main">
+                  <div className="title">{r.name}</div>
+                  {r.period === "year" && <div className="subtitle">{ym.slice(0, 4)}</div>}
+                </div>
+                <div className="trail num">
+                  <span className={r.actual > r.budget ? "bad" : undefined}>{money(r.actual, base)}</span>
+                  <span className="small faint"> / {money(r.budget, base)}</span>
+                </div>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${r.budget > 0 ? Math.min(100, (r.actual / r.budget) * 100) : 100}%`, background: r.actual > r.budget ? "var(--bad)" : undefined }} /></div>
+              </Link>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="list">
+          <Link className="row" href="/plan/edit">
+            <div className="main"><div className="title">No budgets</div></div>
+            <IconChevronRight className="chev" />
           </Link>
-        )}
-        {hh && hh.owner_id === uid && owedToMembers > 0 && (
-          <Link href="/household" className="tile">
-            <div className="t-label"><IconHouse />To reimburse</div>
-            <div className="t-value">{money(owedToMembers, hh.currency)}</div>
-          </Link>
-        )}
-      </div>
+        </div>
+      )}
+      {(owedToMe > 0 || (hh && hh.owner_id === uid && owedToMembers > 0)) && (
+        <div className="tiles" style={{ marginTop: 12 }}>
+          {owedToMe > 0 && (
+            <Link href="/balances" className="tile">
+              <div className="t-label"><IconPeople />Owed to you</div>
+              <div className="t-value">{money(owedToMe, base)}</div>
+            </Link>
+          )}
+          {hh && hh.owner_id === uid && owedToMembers > 0 && (
+            <Link href="/household" className="tile">
+              <div className="t-label"><IconHouse />To reimburse</div>
+              <div className="t-value">{money(owedToMembers, hh.currency)}</div>
+            </Link>
+          )}
+        </div>
+      )}
 
       <h2 className="section-title">Personal by category</h2>
       <div className="list bars">
