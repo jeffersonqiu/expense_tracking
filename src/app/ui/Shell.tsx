@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LiveRefresh } from "./LiveRefresh";
 import { IconGear, IconHouse, IconInbox, IconList, IconHeart, IconPeople, IconPlane, IconSummary, IconWallet } from "./Icons";
 
 export type Section = "summary" | "review" | "activity" | "household" | "trips" | "giving" | "balances" | "settings";
@@ -32,6 +33,7 @@ export function Shell({ active, pending, children }: { active: Section; pending:
           <button className="btn plain small" style={{ justifyContent: "flex-start", color: "var(--label-2)" }}>Sign out</button>
         </form>
       </aside>
+      <LiveRefresh watchPending={active === "review"} />
       <main className="content">
         <div className="page">{children}</div>
       </main>

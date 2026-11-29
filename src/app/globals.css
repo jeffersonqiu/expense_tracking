@@ -688,3 +688,14 @@ form:has(select[name="allocation"] option[value="investment"]:checked) .when-not
   width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 18px;
 }
 .qpick-toggle:active { background: var(--fill); }
+
+/* Pull to refresh */
+.ptr {
+  position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; z-index: 40;
+  width: 36px; height: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+  background: var(--card); color: var(--tint); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  pointer-events: none; opacity: 0; transition: opacity 0.15s ease;
+}
+.ptr.busy svg { animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ptr.busy svg { animation: none; } }
