@@ -193,9 +193,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div className="trail num"><strong>{money(spent, "USD")}</strong> <span className="muted">of {money(cap, "USD")}</span></div>
           <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(100, (spent / Math.max(0.01, cap)) * 100)}%` }} /></div>
         </div>
-        {[...byModel.entries()].map(([m, v]) => (
-          <div className="row" key={m}><div className="main subtitle">{m}</div><div className="trail small num">{money(v, "USD")}</div></div>
-        ))}
+        <Link className="row" href="/settings/ai">
+          <div className="main"><div className="title" style={{ fontWeight: 400 }}>Usage</div></div>
+          <IconChevronRight className="chev" />
+        </Link>
         {isOwner && (
           <form action={updateAiSettings} className="row" style={{ flexWrap: "wrap" }}>
             <label className="check"><input type="checkbox" name="enabled" defaultChecked={!!settings.data?.ai_enabled} /> Use AI for unknown emails</label>
