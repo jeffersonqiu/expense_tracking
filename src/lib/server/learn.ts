@@ -187,7 +187,8 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
   } catch (err) {
     console.error("learnForUser", err);
     if (run.data) await db.from("learn_runs").update({ error: String(err).slice(0, 300), cost_usd: runCost }).eq("id", run.data.id);
-    return { ok: false, summary: "Learning didn't finish (the AI call failed or timed out). Try again later.", ...empty };
+    const credits = String(err).includes("HTTP 402");
+    return { ok: false, summary: credits ? "Out of OpenRouter credits." : "Learning didn't finish. Try again later.", ...empty };
   }
 }
 

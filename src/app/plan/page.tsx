@@ -52,7 +52,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               <div className="row" key={r.key}>
                 <div className="main">
                   <div className="title">{r.name}</div>
-                  {r.period === "year" && <div className="subtitle">Year to date</div>}
+                  {r.period === "year" && <div className="subtitle">{ym.slice(0, 4)}</div>}
                 </div>
                 <div className="trail num">
                   <span className={r.actual > r.budget ? "bad" : undefined}>{money(r.actual, base)}</span>

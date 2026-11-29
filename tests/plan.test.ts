@@ -30,11 +30,11 @@ describe("plan", () => {
       T({ allocation: "trip", value: 900, occurred_at: "2026-03-01T00:00:00Z" }),
       T({ allocation: "household", household_pot: "bills", value: 400 }),
       T({ allocation: "giving", giving_kind: "regular", value: 20 }),  // no line
-    ], "2026-11-01T00:00:00Z", 11);
+    ], "2026-11-01T00:00:00Z");
     const by = new Map(p.rows.map((r) => [r.name, r]));
     expect(by.get("Allowance")!.actual).toBe(50);
     expect(by.get("Mortgage + Utilities")).toMatchObject({ actual: 400, budget: 450 });
-    expect(by.get("Holiday")).toMatchObject({ actual: 900, budget: 13200 });
+    expect(by.get("Holiday")).toMatchObject({ actual: 900, budget: 14400 });
     expect(p.unplanned).toBe(20);
     expect(p.monthBudget).toBe(1000 + 100 + 450 + 800 + 300);
     expect(p.monthActual).toBe(450);

@@ -41,5 +41,5 @@ export async function planMonth(db: SupabaseClient, uid: string, householdId: st
     if (!value) continue;
     txns.push({ occurred_at: r.occurred_at, merchant: r.merchant, value, allocation: r.allocation, category_id: r.category_id, household_pot: r.household_pot, giving_kind: r.giving_kind, adhoc_bucket_id: r.adhoc_bucket_id });
   }
-  return planRows(lines, txns, monthStart, Number(ym.slice(5, 7)));
+  return planRows(lines, txns, monthStart);
 }

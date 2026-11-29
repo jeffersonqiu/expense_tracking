@@ -42,7 +42,7 @@ export default async function EditPlan({ searchParams }: { searchParams: Promise
           <label className="field"><span>Compare</span>
             <select name={`period.${i}`} defaultValue={l?.period ?? "month"}>
               <option value="month">Monthly</option>
-              <option value="year">Year to date</option>
+              <option value="year">Yearly</option>
             </select>
           </label>
           <label className="field"><span>Merchant keywords</span><input name={`keywords.${i}`} defaultValue={l?.keywords ?? ""} maxLength={200} placeholder="axa, singlife" /></label>

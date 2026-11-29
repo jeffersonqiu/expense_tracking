@@ -77,7 +77,7 @@ export interface PlanRow {
   grp: string;
   name: string;
   period: "month" | "year";
-  budget: number;      // this month, or year to date for "year" rows
+  budget: number;      // this month, or the whole year for "year" rows
   actual: number;      // this month, or year to date
   lineIds: string[];
 }
@@ -87,14 +87,14 @@ export interface PlanRow {
  * month; monthly rows only count the month. Lines sharing a source (and no keywords)
  * are shown as one row, since their spends can't be told apart.
  */
-export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string, monthIndex: number) {
+export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string) {
   const sorted = [...lines].sort((a, b) => a.sort_order - b.sort_order);
   const rowKey = (l: PlanLine) => (keywordList(l.keywords).length || l.source === "none" ? `line:${l.id}` : `src:${l.source}:${l.period}`);
   const rows = new Map<string, PlanRow>();
   for (const l of sorted) {
     const k = rowKey(l);
     const r = rows.get(k);
-    const budget = l.amount * (l.period === "year" ? monthIndex : 1);
+    const budget = l.amount * (l.period === "year" ? 12 : 1);
     if (r) { r.name += ` + ${l.name}`; r.budget += budget; r.lineIds.push(l.id); }
     else rows.set(k, { key: k, grp: l.grp, name: l.name, period: l.period, budget, actual: 0, lineIds: [l.id] });
   }
@@ -125,14 +125,12 @@ export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string,
 
 /** Starting lines for a new plan; amounts are filled in by the user. */
 export const TEMPLATE: { grp: string; name: string; source: string; period?: "year"; keywords?: string; category?: string[] }[] = [
-  { grp: "Housing", name: "Mortgage", source: "household:bills" },
   { grp: "Housing", name: "Utilities", source: "household:bills" },
   { grp: "Personal", name: "Personal allowance", source: "personal" },
   { grp: "Personal", name: "Gym", source: "cat", category: ["Gym", "Fitness", "Health"] },
   { grp: "Personal", name: "Transport", source: "cat", category: ["Transport"] },
   { grp: "Personal", name: "Phone", source: "cat", category: ["Phone", "Telco", "Bills"] },
   { grp: "Personal", name: "Subscriptions", source: "cat", category: ["Subscription", "Subscriptions"] },
-  { grp: "Family", name: "Household allowance", source: "household:allowance" },
   { grp: "Family", name: "Parents", source: "giving:parents" },
   { grp: "Family", name: "Holiday", source: "trip", period: "year" },
   { grp: "Misc", name: "Miscellaneous", source: "adhoc", period: "year" },
