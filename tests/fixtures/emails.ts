@@ -269,3 +269,13 @@ export const grabJakarta: IncomingEmail = {
   ...base, messageId: "grabid1", from: "Grab <no-reply@grab.com>", subject: "Your Grab E-Receipt", date: "2026-11-29T05:28:23Z",
   text: " Grab E-Receipt\n\n| |\n| Car Premium | |\n\n| |\n| Hope you enjoyed your ride! Picked up on 29 November 2026 Booking ID: A-XXXX | |\n\n| |\n| Total Paid | Rp59.400 |\n\nBreakdown\n\n| Fare | 52.000 |\n| Platform Fee | 1.000 |\n| Foreign service fee | 4.400 |\n\n| Total Paid | 59.400 |\n\n| Passenger Profile PERSONAL | Paid by |\n| | 9742 | 59.400 |",
 };
+
+// Hotel deposit hold at check-in (Citi) and a UOB released hold
+export const citiHotelHold: IncomingEmail = {
+  ...base, messageId: "citihold", from: "Citibank Singapore <alerts@citibank.com.sg>", subject: "Citi Alerts - Credit Card/Ready Credit Transaction", date: "2026-11-29T05:36:27Z",
+  text: "Dear Customer,\nWe would like to inform you that there is a charge made on your Citi PremierMiles Card:\n\nAccount Number : XXXX-XXXX-XXXX-5555\nTransaction date : 29/11/26\nTransaction time : 13:36:25\nTransaction amount : IDR20000000.00\nTransaction details : RAFFLES JAKARTA-HO JAKARTA SLT IDN\n\nThank you for using Citi Alerts.",
+};
+export const uobHoldReleased: IncomingEmail = {
+  ...base, messageId: "uobrev", from: "unialerts@uobgroup.com", subject: "Your transaction has been reversed", date: "2026-11-16T14:47:23Z",
+  text: "A transaction of 2480000.00 IDR made with your UOB card ending 1111 on 16 Nov 26, 10:47PM at Grab* A-XXXX has been reversed.\nUOB EMAIL DISCLAIMER: Any person receiving this email.",
+};

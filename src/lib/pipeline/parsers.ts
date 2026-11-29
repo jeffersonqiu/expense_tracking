@@ -46,6 +46,22 @@ export const uob: Parser = {
     if (/Your PayNow transfer to .+ on .+ is successful/.test(t)) {
       return ignore("uob", "PayNow success confirmation (amount comes in a separate alert)");
     }
+    // A released hold: "A transaction of 2480000.00 IDR made with your UOB card ending 9742 on
+    // 16 Nov 26, 10:47PM at Grab* A-XXXX has been reversed." It cancels the original charge.
+    m = /A transaction of ([\d,.]+) ([A-Z]{3}) made with your UOB card ending (\d{4}) on (\d{1,2} [A-Za-z]{3} \d{2,4}), (\d{1,2}:\d{2}\s?[AP]M) at (.+?) has been reversed/i.exec(t);
+    if (m) {
+      const mo = money(m[2], m[1]);
+      if (!mo) return ignore("uob", "reversal without amount");
+      return ok("uob", [{
+        ...mo,
+        occurredAt: parseSgtDate(m[4]!, m[5]) ?? e.date,
+        kind: "reversal",
+        merchantRaw: m[6]!.trim(),
+        counterpartyType: "business",
+        paymentMethod: `UOB card ${m[3]}`,
+        role: "rail",
+      }]);
+    }
     if (/has been reversed/.test(t)) return ignore("uob", "card hold reversed");
 
     m = /A refund of ([A-Z]{3}) ?([\d,]+\.\d{2}) from (.+?) has been made to your UOB card ending (\d{4}) on (\d{1,2} [A-Za-z]{3} \d{4})/.exec(t);

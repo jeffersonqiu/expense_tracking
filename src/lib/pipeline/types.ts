@@ -1,4 +1,5 @@
-export type Kind = "spend" | "refund" | "investment" | "transfer" | "income" | "card_payment";
+/** "reversal" only comes from readers (a released hold); it cancels the original and is never stored. */
+export type Kind = "spend" | "refund" | "investment" | "transfer" | "income" | "card_payment" | "hold" | "reversal";
 export type CounterpartyType = "business" | "individual" | "unknown";
 
 /** What the Apps Script sends for each Gmail message. */

@@ -11,6 +11,7 @@ import { env } from "../env";
 import { fxRate, toBase } from "./fx";
 import { knowledgeFor } from "./knowledge";
 import { mergeWiseLegs } from "./wise";
+import { applyReversal, resolveHolds } from "./holds";
 import type { Knowledge } from "../ai/types";
 
 const BODY_LIMIT = 20_000;
@@ -108,6 +109,11 @@ export async function ingestEmail(
   }
 
   for (const [i, d] of outcome.drafts.entries()) {
+    // A released hold cancels the original charge; nothing new to record.
+    if (d.kind === "reversal") {
+      await applyReversal(db, userId, d);
+      continue;
+    }
     const t = new Date(d.occurredAt).getTime();
     const windowStart = new Date(t - 3 * 3600e3).toISOString();
     const windowEnd = new Date(t + 3 * 3600e3).toISOString();
@@ -176,6 +182,8 @@ export async function ingestEmail(
     } else if (dup.action === "none" && ins.data) {
       // A Wise transfer and its bank top-up are one spend (even in different currencies).
       await mergeWiseLegs(db, userId, ins.data.id);
+      // A final bill settles an earlier deposit hold from the same merchant.
+      if (d.kind === "spend") await resolveHolds(db, userId);
     } else if (dup.action === "candidate_is_duplicate" && d.role === "rail" && d.paymentMethod) {
       // The bank alert says how the money actually moved; prefer it over the receipt's label.
       await db.from("transactions").update({ payment_method: d.paymentMethod }).eq("id", dup.of).eq("user_id", userId);

@@ -2,7 +2,7 @@ import type { IncomingEmail, ParsedTxn } from "./types";
 import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
-import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount } from "./text";
+import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold } from "./text";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey } from "./categorize";
 
 export interface ProcessContext {
@@ -153,7 +153,7 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
       suggestion.confidence.trip = 0.6;
     }
 
-    if (ctx.ai && t.kind !== "transfer" && t.kind !== "card_payment") {
+    if (ctx.ai && t.kind !== "transfer" && t.kind !== "card_payment" && t.kind !== "reversal") {
       const knowledge = await ctx.knowledge({ merchantKey: key, merchantRaw: t.merchantRaw, counterparty: t.counterpartyType });
       const d = await ctx.ai.decide({
         merchant: t.merchantRaw, amount: t.amount, currency: t.currency, snippet: compactBody(email.text).slice(0, 1500),
@@ -179,8 +179,9 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
       merchant: displayMerchant(t.merchantRaw),
       merchantKey: key,
       categoryName: suggestion.allocation === "giving" ? "Giving" : suggestion.allocation === "investment" ? "Invest" : suggestion.category,
-      // Money moved into investments is never spending.
-      kind: suggestion.allocation === "investment" && t.kind === "spend" ? "investment" : t.kind,
+      // Money moved into investments is never spending; a round hotel/rental charge is a deposit hold.
+      kind: suggestion.allocation === "investment" && t.kind === "spend" ? "investment"
+        : t.kind === "spend" && looksLikeHold(t.merchantRaw, t.amount, t.currency, suggestion.category) ? "hold" : t.kind,
       allocation: suggestion.trip && (suggestion.allocation === "personal" || !suggestion.allocation) ? "trip" : suggestion.allocation,
       householdPot: suggestion.allocation === "household" ? suggestion.pot : null,
       givingKind: suggestion.allocation === "giving" ? suggestion.pot ?? "adhoc" : null,

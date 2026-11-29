@@ -41,6 +41,8 @@ export async function tripTotals(db: SupabaseClient, trips: Trip[]): Promise<Map
       const tt = out.get(r.trip_id);
       if (!tt) continue;
       tt.tracked++;
+      // Holds, transfers and card payments are never spending, business or personal.
+      if (r.kind !== "spend" && r.kind !== "refund") continue;
       if (r.allocation === "work") add(tt.business, r.trip_bucket, Number(r.base_amount ?? 0) * (r.kind === "refund" ? -1 : 1));
       else add(tt.personal, r.trip_bucket, myShare(r));
     }

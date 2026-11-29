@@ -26,7 +26,7 @@ describe("parsers", () => {
   });
 
   it("ignores UOB 'transfer is successful' confirmations, reversals and statements", () => {
-    for (const e of [F.uobPaynowSuccess, F.uobReversal, F.uobStatement]) {
+    for (const e of [F.uobPaynowSuccess, F.uobStatement]) {
       expect(runParsers(e).type).toBe("ignored");
     }
   });
@@ -356,6 +356,25 @@ describe("number formats", () => {
   });
   it("the labelled-amount backstop uses the same rules", () => {
     expect(labelledAmount("| Total Paid | Rp59.400 |")).toEqual({ amount: 59400, currency: "IDR" });
+  });
+});
+
+describe("holds and reversals", () => {
+  it("a UOB 'has been reversed' email is read as a reversal of that charge", () => {
+    expect(txn(F.uobReversal)).toMatchObject({ kind: "reversal", amount: 10.6, currency: "SGD", paymentMethod: "UOB card 1234" });
+    expect(txn(F.uobHoldReleased)).toMatchObject({ kind: "reversal", amount: 2480000, currency: "IDR", paymentMethod: "UOB card 1111", merchantRaw: "Grab* A-XXXX" });
+  });
+  it("a round hotel charge at check-in is a deposit hold, not spending", async () => {
+    const out = await processEmail(F.citiHotelHold, { ai: null, knowledge: async () => ({ facts: [], examples: [] }), hasHousehold: true, categories: ["Food", "Hotels", "Other"] });
+    expect(out.drafts[0]).toMatchObject({ kind: "hold", amount: 20000000, currency: "IDR" });
+  });
+  it("only round, large hotel/rental charges count as holds", async () => {
+    const { looksLikeHold } = await import("../src/lib/pipeline/text");
+    expect(looksLikeHold("RAFFLES JAKARTA-HO JAKARTA", 20000000, "IDR")).toBe(true);
+    expect(looksLikeHold("RAFFLES JAKARTA-HO JAKARTA", 8734500, "IDR")).toBe(false); // the final bill
+    expect(looksLikeHold("Marriott Singapore", 500, "SGD")).toBe(true);
+    expect(looksLikeHold("Marriott Singapore", 487.6, "SGD")).toBe(false);
+    expect(looksLikeHold("Toast Box", 500, "SGD")).toBe(false);
   });
 });
 

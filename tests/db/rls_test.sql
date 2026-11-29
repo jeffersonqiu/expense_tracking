@@ -120,6 +120,7 @@ update public.transactions set allocation = 'personal', claim_status = null, tri
  where id = '20000000-0000-0000-0000-000000000002';
 
 update public.transactions set kind = 'card_payment' where id = '20000000-0000-0000-0000-000000000002';
+update public.transactions set kind = 'hold' where id = '20000000-0000-0000-0000-000000000002';
 update public.transactions set kind = 'spend' where id = '20000000-0000-0000-0000-000000000002';
 
 update public.transactions set allocation = 'investment', kind = 'investment' where id = '20000000-0000-0000-0000-000000000002';

@@ -204,3 +204,18 @@ export function parseAmountFor(raw: string, currency: string | null | undefined)
   if (ZERO_DECIMAL.has(cur) && /^\d{1,3}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, ""));
   return parseAmount(s);
 }
+
+/** Places that take a deposit hold before the real bill: hotels, car rental. */
+const HOLD_MERCHANT = /\b(hotel|hotels|resort|inn|suites?|raffles|ritz|carlton|marriott|hilton|hyatt|shangri|four seasons|mandarin oriental|sofitel|pullman|novotel|fairmont|westin|sheraton|st regis|intercontinental|kempinski|accor|hertz|avis|europcar|sixt|budget rent|car rental|rent a car)\b|-HO\b/i;
+
+/**
+ * A round, large charge at a hotel or car-rental desk is almost always a deposit hold,
+ * e.g. "RAFFLES JAKARTA-HO … IDR 20,000,000.00" at check-in. The final bill comes later.
+ */
+export function looksLikeHold(merchant: string, amount: number, currency: string, category?: string | null): boolean {
+  if (!(HOLD_MERCHANT.test(merchant) || category === "Hotels")) return false;
+  const zero = ZERO_DECIMAL.has(currency);
+  const unit = zero ? 100_000 : 50;
+  const min = zero ? 500_000 : 100;
+  return amount >= min && Math.abs(amount / unit - Math.round(amount / unit)) < 1e-9;
+}

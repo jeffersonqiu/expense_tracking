@@ -14,7 +14,7 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
   const { db, uid, pendingCount } = await getContext();
   const [{ data: claims }, { data: shares }] = await Promise.all([
     db.from("transactions").select("id, occurred_at, merchant, amount, currency, claim_status, description")
-      .eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").neq("claim_status", "reimbursed").order("occurred_at"),
+      .eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").in("kind", ["spend", "refund"]).neq("claim_status", "reimbursed").order("occurred_at"),
     db.from("shared_shares").select("id, person_name, amount, settled_at, transactions!inner(id, merchant, occurred_at, currency, status)")
       .eq("user_id", uid).is("settled_at", null).order("created_at"),
   ]);

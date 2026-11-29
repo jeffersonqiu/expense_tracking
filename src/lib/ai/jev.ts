@@ -26,7 +26,7 @@ interface DecisionsResponse {
   usage: { input_tokens: number; output_tokens: number; cost?: number };
 }
 
-const KIND_CRITERIA: Record<Kind, string> = {
+const KIND_CRITERIA: Record<Exclude<Kind, "hold" | "reversal">, string> = {
   spend: "The recipient paid money for goods, services, food, transport, bills or subscriptions.",
   refund: "Money was returned to the recipient for an earlier purchase.",
   investment: "The recipient bought an investment such as shares, crypto or funds.",

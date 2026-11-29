@@ -5,6 +5,7 @@ import { labelledAmount, plausibleAmount, senderName, ZERO_DECIMAL } from "../pi
 import { displayMerchant, merchantKey } from "../pipeline/categorize";
 import { fxRate, toBase } from "./fx";
 import { mergeWiseLegs } from "./wise";
+import { applyReversal, resolveHolds } from "./holds";
 import { ingestEmail } from "./ingest";
 
 /**
@@ -99,6 +100,20 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
     const r = await ingestEmail(db, userId, email, null).catch((err) => { console.error("re-ingest wise", err); return null; });
     if (r?.status === "transaction") fixed++;
   }
+
+  // UOB reversals the app used to ignore: apply them now (last 60 days), then settle holds.
+  const revs = await db.from("source_emails").select("id, gmail_message_id, from_address, subject, received_at, body_text")
+    .eq("user_id", userId).eq("parser", "uob").eq("status", "ignored").eq("reason", "card hold reversed")
+    .gte("received_at", new Date(Date.now() - 60 * 86400e3).toISOString()).limit(40);
+  for (const e of revs.data ?? []) {
+    const r = runParsers({ messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text });
+    if (r.type !== "transaction" || r.txns[0]?.kind !== "reversal") continue;
+    const hit = await applyReversal(db, userId, r.txns[0]);
+    await db.from("source_emails").update({ status: "transaction", parser: "uob", reason: hit ? "reversal applied" : "reversal: no matching charge" })
+      .eq("id", e.id).eq("user_id", userId);
+    if (hit) fixed++;
+  }
+  fixed += await resolveHolds(db, userId);
 
   // Fold Wise transfers and their bank top-ups that are both still around (new or just re-read).
   const wiseRows = await db.from("transactions").select("id")

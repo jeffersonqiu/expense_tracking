@@ -73,7 +73,7 @@ function suggestionSource(classifier: string | null, confidence: number | null):
 }
 
 /** Shown on the card when a spend isn't a plain purchase (Investment is an allocation tile instead). */
-const KIND_LABEL: Record<string, string> = { refund: "Refund", transfer: "Transfer", card_payment: "Card payment", income: "Income" };
+const KIND_LABEL: Record<string, string> = { refund: "Refund", transfer: "Transfer", card_payment: "Card payment", income: "Income", hold: "Deposit hold" };
 
 /** Apple system colours per category, for the round icon (Wallet-style). */
 const CAT_COLORS: Record<string, string> = {
@@ -240,7 +240,8 @@ export function TxnForm({
           <label className="irow"><span className="irow-label">Type</span>
             <span className="irow-value">{sel("kind", txn?.kind === "investment" ? "spend" : txn?.kind ?? "spend", [
               { value: "spend", label: "Spend" }, { value: "refund", label: "Refund" },
-              { value: "transfer", label: "Transfer" }, { value: "card_payment", label: "Card payment" }, { value: "income", label: "Income" },
+              { value: "transfer", label: "Transfer" }, { value: "card_payment", label: "Card payment" }, { value: "hold", label: "Deposit hold" },
+              { value: "income", label: "Income" },
             ])}</span></label>
           <label className="irow"><span className="irow-label">Note</span>
             <span className="irow-value"><input name="description" defaultValue={txn?.description ?? ""} maxLength={500} placeholder="Optional" /></span></label>
