@@ -715,3 +715,19 @@ form:has(select[name="adhoc_bucket_id"] option[value="__new"]:checked) .irow.whe
 .apick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .atile { font-size: 12px; padding-left: 2px; padding-right: 2px; }
 .focus .atile { min-height: 50px; }
+
+/* Plan editor: one line per row, options fold out under it */
+.pline { position: relative; }
+.pline + .pline::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; border-top: 0.5px solid var(--sep); z-index: 1; }
+.pline .irow { cursor: default; }
+.pline .irow:active { background: none; }
+.pline .irow-value { flex: 0 0 110px; }
+.pline .irow-value input { color: var(--label); }
+.pname { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--label); font: inherit; font-size: 17px; padding: 11px 0; outline: none; }
+.pname::placeholder { color: var(--label-3); }
+.ptoggle { flex: none; display: grid; place-items: center; width: 28px; height: 44px; margin-right: -8px; color: var(--label-3); cursor: pointer; }
+.ptoggle .tog { position: absolute; opacity: 0; pointer-events: none; }
+.ptoggle svg { width: 10px; height: 16px; transition: transform 0.15s; }
+.pline:has(.tog:checked) .ptoggle svg { transform: rotate(90deg); }
+.popts { display: none; padding: 4px 16px 14px; }
+.pline:has(.tog:checked) .popts { display: block; }

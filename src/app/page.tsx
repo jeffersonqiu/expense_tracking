@@ -4,8 +4,9 @@ import { givingPeriod, householdMonth, monthSplit, personalMonth } from "@/lib/s
 import { money, sgtDate } from "@/lib/format";
 import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
-import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet, IconWrench } from "./ui/Icons";
+import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconSummary, IconWallet, IconWrench } from "./ui/Icons";
 import { tripTotals, sumTotals } from "@/lib/server/trips";
+import { getPlanLines, planMonth } from "@/lib/server/plan";
 
 export default async function Summary({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const sp = await searchParams;
@@ -57,6 +58,8 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const totalDelta = split.total - prevSplit.total;
   const monthName = monthLabel(ym).split(" ")[0];
   const prevName = monthLabel(prev.ym).split(" ")[0];
+  const planLines = await getPlanLines(db, uid, categories);
+  const plan = planLines.some((l) => l.amount > 0) ? await planMonth(db, uid, hh?.id ?? null, planLines, ym, start, end) : null;
   const spent = household?.spent ?? 0;
   const budget = hh?.monthly_budget ?? 0;
 
@@ -132,6 +135,16 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
 
       <h2 className="section-title">Budgets</h2>
       <div className="tiles">
+        <Link href={`/plan?m=${ym}`} className="tile">
+          <div className="t-label"><IconSummary />Plan</div>
+          {plan ? (
+            <>
+              <div className="t-value">{money(plan.monthActual, base)}</div>
+              <div className="bar-track" style={{ margin: "6px 0 4px" }}><div className="bar-fill" style={{ width: `${plan.monthBudget > 0 ? Math.min(100, (plan.monthActual / plan.monthBudget) * 100) : 0}%`, background: plan.monthActual > plan.monthBudget ? "var(--bad)" : undefined }} /></div>
+              <div className="t-foot">{plan.monthActual > plan.monthBudget ? <span className="bad">{money(plan.monthActual - plan.monthBudget, base)} over</span> : `${money(plan.monthBudget - plan.monthActual, base)} left`} of {money(plan.monthBudget, base)}</div>
+            </>
+          ) : <div className="t-foot">no plan</div>}
+        </Link>
         {hh && (
           <Link href={`/household?m=${ym}`} className="tile">
             <div className="t-label"><IconHouse />{hh.name} allowance</div>

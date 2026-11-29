@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LiveRefresh } from "./LiveRefresh";
 import { IconGear, IconHouse, IconInbox, IconList, IconHeart, IconPeople, IconPlane, IconSummary, IconWallet, IconWrench } from "./Icons";
 
-export type Section = "summary" | "review" | "activity" | "household" | "trips" | "giving" | "adhoc" | "balances" | "settings";
+export type Section = "summary" | "review" | "activity" | "household" | "trips" | "giving" | "adhoc" | "plan" | "balances" | "settings";
 
 const NAV: { id: Section; href: string; label: string; Icon: (p: { className?: string }) => React.ReactNode; tab: boolean }[] = [
   { id: "summary", href: "/", label: "Summary", Icon: IconSummary, tab: true },
@@ -12,6 +12,7 @@ const NAV: { id: Section; href: string; label: string; Icon: (p: { className?: s
   { id: "trips", href: "/trips", label: "Trips", Icon: IconPlane, tab: true },
   { id: "giving", href: "/giving", label: "Giving", Icon: IconHeart, tab: false },
   { id: "adhoc", href: "/adhoc", label: "Ad hoc", Icon: IconWrench, tab: false },
+  { id: "plan", href: "/plan", label: "Plan", Icon: IconSummary, tab: false },
   { id: "balances", href: "/balances", label: "Balances", Icon: IconPeople, tab: false },
   { id: "settings", href: "/settings", label: "Settings", Icon: IconGear, tab: false },
 ];

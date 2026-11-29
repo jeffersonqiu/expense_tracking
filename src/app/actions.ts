@@ -696,3 +696,42 @@ export async function saveBucket(fd: FormData) {
   revalidatePath("/", "layout");
   back(backTo, "Saved", "ok");
 }
+
+const SOURCE = /^(none|personal|trip|household(:(allowance|bills|project))?|giving(:(parents|regular|adhoc))?|adhoc(:[0-9a-f-]{36})?|personal:cat:[0-9a-f-]{36})$/i;
+
+/** Save every plan line at once: edits, deletes, and one new line. */
+export async function savePlan(fd: FormData) {
+  const { db, uid } = await getContext();
+  const count = Math.min(200, Number(str(fd, "count")) || 0);
+  const updates: { id?: string; grp: string; name: string; amount: number; source: string; period: string; keywords: string | null; sort_order: number }[] = [];
+  const deletes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = str(fd, `id.${i}`);
+    if (id && !ID.test(id)) back("/plan/edit", "Couldn't save the plan.");
+    if (id && fd.get(`delete.${i}`)) { deletes.push(id); continue; }
+    const name = str(fd, `name.${i}`).slice(0, 60);
+    const raw = str(fd, `amount.${i}`).replace(/[,$]/g, "");
+    if (!id && !name) continue;
+    if (!name) back("/plan/edit", "Name needed.");
+    const amount = raw ? Number(raw) : 0;
+    if (!Number.isFinite(amount) || amount < 0 || amount > 1e9) back("/plan/edit", `${name}: amount must be a positive number.`);
+    const source = str(fd, `source.${i}`) || "none";
+    if (!SOURCE.test(source)) back("/plan/edit", `${name}: unknown spends.`);
+    const period = str(fd, `period.${i}`) === "year" ? "year" : "month";
+    const keywords = str(fd, `keywords.${i}`).slice(0, 200) || null;
+    updates.push({ ...(id ? { id } : {}), grp: str(fd, `grp.${i}`).slice(0, 40), name, amount: Math.round(amount * 100) / 100, source, period, keywords, sort_order: (i + 1) * 10 });
+  }
+  if (deletes.length) {
+    const { error } = await db.from("plan_lines").delete().eq("user_id", uid).in("id", deletes);
+    if (error) { console.error("savePlan delete", error); back("/plan/edit", "Couldn't save the plan."); }
+  }
+  for (const u of updates) {
+    const { id, ...row } = u;
+    const { error } = id
+      ? await db.from("plan_lines").update(row).eq("id", id).eq("user_id", uid)
+      : await db.from("plan_lines").insert({ ...row, user_id: uid });
+    if (error) { console.error("savePlan", error); back("/plan/edit", "Couldn't save the plan."); }
+  }
+  revalidatePath("/", "layout");
+  back("/plan", "Plan saved", "ok");
+}
