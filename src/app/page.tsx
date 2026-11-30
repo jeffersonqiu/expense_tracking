@@ -82,6 +82,14 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         </Link>
       )}
 
+      {claimTotal > 0 && (
+        <Link href="/balances" className="banner" style={{ color: "var(--label)" }}>
+          <span className="avatar tint" style={{ width: 28, height: 28 }}><IconBriefcase /></span>
+          <span className="grow"><strong>{claims.data?.length}</strong> work {claims.data?.length === 1 ? "claim" : "claims"} · {money(claimTotal, base)}</span>
+          <IconChevronRight className="chev" />
+        </Link>
+      )}
+
       <section className="hero" aria-label="Total spent">
         <div className="h-label">{monthName}</div>
         <div className="h-value">{money(split.total, base)}</div>

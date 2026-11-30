@@ -58,6 +58,12 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         <a className="btn icon" href={`/api/export?m=${ym}`} aria-label="Export CSV" title="Export CSV"><IconDownload /></a>
       </Header>
       <Flash error={sp.error} ok={sp.ok} />
+      {alloc === "work" && (
+        <Link href="/balances" className="banner" style={{ color: "var(--label)" }}>
+          <span className="grow">Claims</span>
+          <IconChevronRight className="chev" />
+        </Link>
+      )}
 
       <form action={quickAdd} className="card quickadd">
         <input name="text" placeholder="Quick add cash spend, e.g. “kopi 2.20”" required aria-label="Quick add" />
