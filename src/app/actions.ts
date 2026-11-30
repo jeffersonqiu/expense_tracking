@@ -324,9 +324,12 @@ export async function setClaimStatus(fd: FormData) {
   const st = z.enum(CLAIM).safeParse(str(fd, "status"));
   if (!st.success) back("/balances", "Unknown claim status.");
   const status = st.data;
-  const ids = fd.getAll("id").filter((x): x is string => typeof x === "string");
-  if (ids.length) await db.from("transactions").update({ claim_status: status }).in("id", ids).eq("user_id", uid).eq("allocation", "work");
-  revalidatePath("/balances");
+  const ids = fd.getAll("id").filter((x): x is string => typeof x === "string" && ID.test(x));
+  if (!ids.length) back("/balances", "Nothing selected.");
+  const { error } = await db.from("transactions").update({ claim_status: status }).in("id", ids).eq("user_id", uid).eq("allocation", "work");
+  if (error) { console.error("setClaimStatus", error); back("/balances", "Couldn't update claims."); }
+  revalidatePath("/", "layout");
+  back("/balances", `${ids.length} marked ${status === "reimbursed" ? "reimbursed" : status === "submitted" ? "submitted" : "to claim"}`, "ok");
 }
 
 export async function settleShare(fd: FormData) {

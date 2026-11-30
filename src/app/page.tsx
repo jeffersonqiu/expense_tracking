@@ -22,7 +22,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
     personalMonth(db, uid, prev.start, prev.end),
     hh ? householdMonth(db, hh.id, start, end) : Promise.resolve(null),
     db.from("script_heartbeats").select("last_seen_at").eq("user_id", uid).maybeSingle(),
-    db.from("transactions").select("base_amount").eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").eq("kind", "spend").in("claim_status", ["to_claim", "submitted"]),
+    db.from("transactions").select("base_amount").eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").eq("kind", "spend").is("duplicate_of", null).or("claim_status.is.null,claim_status.neq.reimbursed"),
     db.from("shared_shares").select("amount, transactions!inner(fx_rate, status)").eq("user_id", uid).is("settled_at", null),
     hh ? db.from("transactions").select("base_amount, kind").eq("household_id", hh.id).eq("allocation", "household").eq("status", "confirmed").is("reimbursed_at", null).neq("user_id", hh.owner_id) : Promise.resolve({ data: [] as { base_amount: number | null; kind: string }[] }),
     db.from("transactions").select("id, occurred_at, merchant, amount, currency, kind, category_id").eq("user_id", uid).eq("status", "confirmed").neq("kind", "card_payment").gte("occurred_at", start).lt("occurred_at", end).order("occurred_at", { ascending: false }).limit(5),
@@ -117,7 +117,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
       <h2 className="section-title">Not spending</h2>
       <div className="list">
         {([
-          ["Work", split.work, `/transactions?m=${ym}&alloc=work`, IconBriefcase, claimTotal > 0 ? `${money(claimTotal, base)} to claim` : null],
+          ["Work", split.work, "/balances", IconBriefcase, claimTotal > 0 ? `${money(claimTotal, base)} to claim` : null],
           ["Invested", split.investment, `/transactions?m=${ym}&alloc=investment`, IconChart, null],
           ["Card payments", split.cardPayments, `/transactions?m=${ym}&status=cards`, IconWallet, null],
         ] as const).map(([label, v, href, Icon, foot]) => (

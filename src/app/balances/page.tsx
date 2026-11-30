@@ -11,13 +11,16 @@ type ShareTx = { id: string; merchant: string | null; occurred_at: string; curre
 
 export default async function BalancesPage({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const flash = await searchParams;
-  const { db, uid, pendingCount } = await getContext();
+  const { db, uid, profile, pendingCount } = await getContext();
+  const base = profile?.base_currency ?? "SGD";
   const [{ data: claims }, { data: shares }] = await Promise.all([
-    db.from("transactions").select("id, occurred_at, merchant, amount, currency, claim_status, description")
-      .eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").in("kind", ["spend", "refund"]).neq("claim_status", "reimbursed").order("occurred_at"),
+    db.from("transactions").select("id, occurred_at, merchant, amount, currency, base_amount, kind, claim_status, description")
+      .eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").in("kind", ["spend", "refund"]).is("duplicate_of", null)
+      .or("claim_status.is.null,claim_status.neq.reimbursed").order("occurred_at"),
     db.from("shared_shares").select("id, person_name, amount, settled_at, transactions!inner(id, merchant, occurred_at, currency, status)")
       .eq("user_id", uid).is("settled_at", null).order("created_at"),
   ]);
+  const claimTotal = (claims ?? []).reduce((t, c) => t + (c.kind === "refund" ? -1 : 1) * Number(c.base_amount ?? 0), 0);
   type ShareRow = NonNullable<typeof shares>[number];
   const people = new Map<string, { total: Map<string, number>; rows: ShareRow[] }>();
   for (const s of shares ?? []) {
@@ -34,10 +37,12 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
       <Header title="Balances" />
       <Flash error={flash.error} ok={flash.ok} />
 
-      <div className="section-label">Work claims</div>
+      <div className="section-label" style={{ display: "flex", justifyContent: "space-between" }}>
+        <span>Work claims</span>{claimTotal !== 0 && <span className="num">{money(claimTotal, base)}</span>}
+      </div>
       <form action={setClaimStatus}>
         <div className="list">
-          {(claims ?? []).length === 0 && <div className="row empty">No open claims.</div>}
+          {(claims ?? []).length === 0 && <div className="row empty">No open claims</div>}
           {(claims ?? []).map((c) => (
             <label className="row" key={c.id} style={{ cursor: "pointer" }}>
               <input type="checkbox" name="id" value={c.id} style={{ width: 20, height: 20, accentColor: "var(--tint)" }} />
@@ -45,8 +50,8 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
                 <div className="title"><Link href={`/transactions/${c.id}`} style={{ color: "inherit" }}>{c.merchant}</Link></div>
                 <div className="subtitle">{sgtDate(c.occurred_at)}{c.description ? ` · ${c.description}` : ""}</div>
               </div>
-              <span className={`pill ${c.claim_status === "submitted" ? "tint" : ""}`}>{c.claim_status === "to_claim" ? "To claim" : "Submitted"}</span>
-              <div className="trail num">{money(c.amount, c.currency)}</div>
+              <span className={`pill ${c.claim_status === "submitted" ? "tint" : ""}`}>{c.claim_status === "submitted" ? "Submitted" : "To claim"}</span>
+              <div className="trail num"><span className={c.kind === "refund" ? "good" : undefined}>{c.kind === "refund" ? "+" : ""}{money(c.amount, c.currency)}</span></div>
             </label>
           ))}
         </div>
