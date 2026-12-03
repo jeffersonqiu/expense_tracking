@@ -90,6 +90,16 @@ export async function reviewInline(fd: FormData): Promise<{ ok: true; id: string
 }
 
 /** Undo from the review queue, without a page reload. */
+/** Review: send a waiting spend to the back of the queue (skip = true) or back to its place. */
+export async function skipInline(id: string, skip: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (!ID.test(id)) return { ok: false, error: "Unknown spend." };
+  const { db, uid } = await getContext();
+  const { error } = await db.from("transactions").update({ review_skipped_at: skip ? new Date().toISOString() : null })
+    .eq("id", id).eq("user_id", uid).eq("status", "pending");
+  if (error) { console.error("skipInline", error); return { ok: false, error: "Couldn't skip." }; }
+  return { ok: true };
+}
+
 export async function undoInline(id: string): Promise<{ ok: boolean; error?: string }> {
   try {
     await undoTxn(id);

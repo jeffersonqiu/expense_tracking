@@ -273,6 +273,10 @@ export function TxnForm({
           <>
             <div className="go">
               <button className="btn destructive" name="decision" value="reject" formNoValidate>Reject</button>
+              <button type="button" className="btn plain skip-btn" data-skip aria-label="Skip">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7" /><path d="M13 5l7 7-7 7" /></svg>
+                <span>Skip</span>
+              </button>
               <button className="btn primary" name="decision" value="accept">Accept</button>
             </div>
           </>

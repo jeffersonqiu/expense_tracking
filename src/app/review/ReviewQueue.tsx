@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { reviewInline, undoInline } from "../actions";
+import { reviewInline, skipInline, undoInline } from "../actions";
 import { SwipeCard } from "./SwipeCard";
 
-export interface QueueItem { id: string; merchant: string; amount: string; node: ReactNode }
+export interface QueueItem { id: string; merchant: string; amount: string; skipped?: boolean; node: ReactNode }
 export interface RecentItem { id: string; merchant: string; amount: string; status: "confirmed" | "rejected" }
-interface ToastState { key: number; text: string; undoId?: string; error?: boolean }
+interface ToastState { key: number; text: string; undoId?: string; skip?: boolean; error?: boolean }
 
 const UndoIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -30,6 +30,8 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
   const [decided, setDecided] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [sheet, setSheet] = useState(false);
+  // Skipped this visit, oldest skip first; they go to the back of the queue.
+  const [skipped, setSkipped] = useState<string[]>([]);
   const inFlight = useRef(new Map<string, Promise<unknown>>());
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -78,6 +80,24 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
     inFlight.current.set(id, p);
   }
 
+  function onClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (!(e.target as HTMLElement).closest("[data-skip]")) return;
+    const item = visibleNow()[0];
+    if (!item) return;
+    setSkipped((s) => [...s.filter((x) => x !== item.id), item.id]);
+    setToast({ key: Date.now(), text: `Skipped · ${item.merchant}`, undoId: item.id, skip: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    skipInline(item.id, true).then((r) => { if (!r.ok) setToast({ key: Date.now(), text: r.error ?? "Couldn't skip.", error: true }); });
+  }
+
+  function unskip(id: string) {
+    setSkipped((s) => s.filter((x) => x !== id));
+    setGen((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }));
+    setToast({ key: Date.now(), text: "Back" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    skipInline(id, false);
+  }
+
   async function undo(id: string) {
     const entry = history.find((x) => x.id === id);
     const here = items.some((i) => i.id === id);
@@ -101,8 +121,15 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
     else router.refresh();
   }
 
-  // An undone card goes back to the front of the queue; otherwise oldest first.
-  const visible = items.filter((i) => !hidden.has(i.id));
+  // Server order: not skipped (oldest first), then earlier skips. Skips made here go last.
+  function visibleNow() {
+    const shown = items.filter((i) => !hidden.has(i.id));
+    const fresh = shown.filter((i) => !skipped.includes(i.id));
+    const later = skipped.map((id) => shown.find((i) => i.id === id)).filter((i): i is QueueItem => !!i);
+    return [...fresh, ...later];
+  }
+  const visible = visibleNow();
+  const skippedCount = visible.filter((i) => i.skipped || skipped.includes(i.id)).length;
   const current = visible[0];
   const left = Math.max(visible.length, total - hidden.size);
   const progress = decided + left > 0 ? decided / (decided + left) : 1;
@@ -112,7 +139,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
       <header className="focus-head">
         <div>
           <h1>Review</h1>
-          <div className="sub">{left ? `${left} left` : "Done"}</div>
+          <div className="sub">{left ? `${left} left` : "Done"}{left && skippedCount ? ` · ${skippedCount} skipped` : ""}</div>
         </div>
         <div className="focus-tools">
           {action}
@@ -125,7 +152,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
       </header>
       <div className="focus-progress" aria-hidden="true"><div style={{ width: `${Math.round(progress * 100)}%` }} /></div>
 
-      <div onSubmit={onSubmit}>
+      <div onSubmit={onSubmit} onClick={onClick}>
         {current ? (
           <div id={`card-${current.id}`} key={`${current.id}:${gen[current.id] ?? 0}`} className="queue-item">
             <SwipeCard>{current.node}</SwipeCard>
@@ -133,7 +160,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
         ) : empty}
       </div>
 
-      {toast && <QueueToast key={toast.key} t={toast} onUndo={undo} onDone={() => setToast(null)} />}
+      {toast && <QueueToast key={toast.key} t={toast} onUndo={(id) => (toast.skip ? unskip(id) : undo(id))} onDone={() => setToast(null)} />}
 
       {sheet && (
         <div className="sheet-backdrop" onClick={() => setSheet(false)}>

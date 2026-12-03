@@ -28,7 +28,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     .from("transactions")
     .select("*, source_emails(subject, from_address, body_text), shared_shares(person_name, amount, settled_at)")
     .eq("user_id", uid).eq("status", "pending").is("duplicate_of", null)
-    .order("occurred_at", { ascending: true }).limit(20);
+    .order("review_skipped_at", { ascending: true, nullsFirst: true }).order("occurred_at", { ascending: true }).limit(20);
   const rows = (data ?? []) as TxnRow[];
   const doneRow = flash.done && /^[0-9a-f-]{36}$/i.test(flash.done)
     ? (await db.from("transactions").select("id, merchant, status").eq("id", flash.done).eq("user_id", uid).maybeSingle()).data
@@ -60,6 +60,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         recent={(recent ?? []).map((r) => ({ id: r.id, merchant: r.merchant ?? "Spend", amount: money(r.amount, r.currency), status: r.status as "confirmed" | "rejected" }))}
         items={rows.map((t) => ({
           id: t.id,
+          skipped: !!(t as TxnRow & { review_skipped_at?: string | null }).review_skipped_at,
           merchant: t.merchant ?? t.merchant_raw ?? "Spend",
           amount: money(t.amount, t.currency),
           node: <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} buckets={adhocBuckets} frequent={frequent} returnTo="/review" mode="review" />,
