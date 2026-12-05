@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { looksLikeHold } from "../pipeline/text";
+import { looksLikeHold, ZERO_DECIMAL } from "../pipeline/text";
 
 const DAY = 86400e3;
 
@@ -10,16 +10,19 @@ const DAY = 86400e3;
  * Every query is scoped to `userId`.
  */
 export async function applyReversal(db: SupabaseClient, userId: string, r: {
-  amount: number; currency: string; paymentMethod?: string | null; occurredAt: string;
+  amount: number; currency: string; paymentMethod?: string | null; occurredAt: string; merchantRaw?: string;
 }): Promise<string | null> {
   const at = new Date(r.occurredAt).getTime();
-  let q = db.from("transactions").select("id, occurred_at, description")
-    .eq("user_id", userId).eq("amount", r.amount).eq("currency", r.currency)
+  // UOB writes rupiah/yen reversals in cents: "5720000.00 IDR" releases a 57,200 charge.
+  const amounts = ZERO_DECIMAL.has(r.currency) && r.amount % 100 === 0 ? [r.amount, r.amount / 100] : [r.amount];
+  let q = db.from("transactions").select("id, occurred_at, description, merchant_raw")
+    .eq("user_id", userId).in("amount", amounts).eq("currency", r.currency)
     .in("kind", ["spend", "hold"]).neq("status", "rejected").is("duplicate_of", null)
     .gte("occurred_at", new Date(at - 30 * DAY).toISOString()).lte("occurred_at", new Date(at + 3600e3).toISOString());
   if (r.paymentMethod) q = q.eq("payment_method", r.paymentMethod);
-  const { data } = await q.order("occurred_at", { ascending: false }).limit(1);
-  const hit = data?.[0];
+  const { data } = await q.order("occurred_at", { ascending: false }).limit(10);
+  // Same merchant descriptor first (e.g. the Grab booking code), else the latest.
+  const hit = data?.find((x) => r.merchantRaw && x.merchant_raw === r.merchantRaw) ?? data?.[0];
   if (!hit) return null;
   await db.from("transactions").update({
     status: "rejected", reviewed_at: new Date().toISOString(),

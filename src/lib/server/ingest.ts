@@ -111,7 +111,8 @@ export async function ingestEmail(
   for (const [i, d] of outcome.drafts.entries()) {
     // A released hold cancels the original charge; nothing new to record.
     if (d.kind === "reversal") {
-      await applyReversal(db, userId, d);
+      const hit = await applyReversal(db, userId, d);
+      await db.from("source_emails").update({ reason: hit ? "reversal applied" : "reversal: no matching charge" }).eq("id", src.data.id).eq("user_id", userId);
       continue;
     }
     const t = new Date(d.occurredAt).getTime();

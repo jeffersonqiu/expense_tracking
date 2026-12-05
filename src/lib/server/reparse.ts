@@ -123,6 +123,18 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
       .eq("id", e.id).eq("user_id", userId);
     if (hit) fixed++;
   }
+  // Reversals read before cents amounts were understood ("5720000.00 IDR" for 57,200): retry once.
+  const missed = await db.from("source_emails").select("id, gmail_message_id, from_address, subject, received_at, body_text")
+    .eq("user_id", userId).eq("parser", "uob").eq("status", "transaction").or("reason.is.null,reason.eq.reversal: no matching charge")
+    .ilike("body_text", "%has been reversed%")
+    .gte("received_at", new Date(Date.now() - 30 * 86400e3).toISOString()).limit(40);
+  for (const e of missed.data ?? []) {
+    const r = runParsers({ messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text });
+    if (r.type !== "transaction" || r.txns[0]?.kind !== "reversal") continue;
+    const hit = await applyReversal(db, userId, r.txns[0]);
+    await db.from("source_emails").update({ reason: hit ? "reversal applied" : "reversal: no match" }).eq("id", e.id).eq("user_id", userId);
+    if (hit) fixed++;
+  }
   fixed += await resolveHolds(db, userId);
 
   // Fold Wise transfers and their bank top-ups that are both still around (new or just re-read).
