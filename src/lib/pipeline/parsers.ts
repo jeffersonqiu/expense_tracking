@@ -467,7 +467,44 @@ export const citi: Parser = {
   },
 };
 
-export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi];
+// ---------------------------------------------------------------------------
+// Link (notifications@link.com) monthly activity summary: one line per past spend
+//   "Grok xAI Nov 11" / "Rp294,500.00", "Anthropic Renewed Nov 25" / "S$30.00"
+// ---------------------------------------------------------------------------
+const MON = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+export const link: Parser = {
+  id: "link",
+  matches: (e) => fromDomain(e.from, "link.com"),
+  parse(e) {
+    // Only the monthly summary; Link also sends single receipts ("Your OpenRouter, Inc receipt").
+    if (!/transaction summary/i.test(e.subject) && !/^\s*(\S.*\n)?\s*Your \w+ activity/i.test(e.text.slice(0, 300))) return { type: "unknown" };
+    const lines = e.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const sent = new Date(e.date);
+    const txns: ParsedTxn[] = [];
+    for (let i = 0; i < lines.length - 1; i++) {
+      const head = new RegExp(`^(.+?)\\s+(?:(Renewed|Refunded|Paid|Purchased)\\s+)?(${MON})\\w*\\s+(\\d{1,2})$`, "i").exec(lines[i]!);
+      const amt = /^(-)?\s?(Rp|S\$|US\$|A\$|RM|\$|€|£|¥|[A-Z]{3}\s?)\s?([\d.,]+)$/.exec(lines[i + 1]!);
+      if (!head || !amt) continue;
+      const mo = money(currencyFromSymbol(amt[2]!.trim()), amt[3]);
+      if (!mo) continue;
+      const month = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(head[3]!.slice(0, 3).toLowerCase()) / 3;
+      const year = sent.getUTCFullYear() - (month > sent.getUTCMonth() ? 1 : 0);
+      txns.push({
+        ...mo,
+        occurredAt: new Date(Date.UTC(year, month, Number(head[4]), 4)).toISOString(), // noon in Singapore
+        kind: /refund/i.test(head[2] ?? "") || amt[1] ? "refund" : "spend",
+        merchantRaw: head[1]!,
+        counterpartyType: "business",
+        role: "receipt",
+        summary: true,
+      });
+      i++;
+    }
+    return txns.length ? ok("link", txns) : ignore("link", "no spends listed");
+  },
+};
+
+export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, link];
 
 export function runParsers(email: IncomingEmail): ParseResult {
   for (const p of PARSERS) {

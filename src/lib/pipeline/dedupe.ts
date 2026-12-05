@@ -81,3 +81,25 @@ export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): Dedu
   }
   return { action: "none" };
 }
+
+const SUMMARY_WINDOW_MS = 4 * 86400e3;
+const FILLER = new Set(["inc", "llc", "ltd", "pte", "the", "com", "www", "co"]);
+
+/**
+ * A line in an activity summary (e.g. Link's monthly email) repeats a spend that was
+ * usually captured from its own receipt or card alert. It counts as captured when a
+ * row within a few days has the same amount, or the same merchant name.
+ */
+export function capturedAlready(
+  line: { occurredAt: string; amount: number; currency: string; merchantKey: string },
+  rows: { occurredAt: string; amount: number; currency: string; merchantKey: string }[],
+): boolean {
+  const t = new Date(line.occurredAt).getTime();
+  const loose = (k: string) => k.split(" ").filter((w) => w.length >= 3 && !FILLER.has(w) && !GENERIC.has(w));
+  const mine = new Set(loose(line.merchantKey));
+  return rows.some((r) => {
+    if (Math.abs(new Date(r.occurredAt).getTime() - t) > SUMMARY_WINDOW_MS) return false;
+    if (r.currency === line.currency && Math.abs(r.amount - line.amount) < 0.005) return true;
+    return loose(r.merchantKey).some((w) => mine.has(w));
+  });
+}

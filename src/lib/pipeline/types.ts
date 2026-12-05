@@ -31,6 +31,8 @@ export interface ParsedTxn {
   role: "receipt" | "rail";
   categoryHint?: string;
   description?: string;
+  /** From a periodic activity summary: only kept if not captured already. */
+  summary?: boolean;
 }
 
 export type ParseResult =

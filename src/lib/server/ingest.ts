@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IncomingEmail } from "../pipeline/types";
 import { processEmail, type ProcessOutcome } from "../pipeline/process";
-import { findDuplicate, type ExistingTxn } from "../pipeline/dedupe";
+import { capturedAlready, findDuplicate, type ExistingTxn } from "../pipeline/dedupe";
 import { OpenRouterHaiku } from "../ai/openrouter";
 import { GuardedDecider } from "../ai/budget";
 import { JevDecider } from "../ai/jev";
@@ -115,6 +115,14 @@ export async function ingestEmail(
       continue;
     }
     const t = new Date(d.occurredAt).getTime();
+    if (d.summary) {
+      // Any row counts, rejected or folded in, so a spend you already handled isn't asked again.
+      const seen = await db.from("transactions").select("occurred_at, amount, currency, merchant_key")
+        .eq("user_id", userId)
+        .gte("occurred_at", new Date(t - 4 * 86400e3).toISOString()).lte("occurred_at", new Date(t + 4 * 86400e3).toISOString());
+      const rows = (seen.data ?? []).map((r) => ({ occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency, merchantKey: r.merchant_key ?? "" }));
+      if (capturedAlready(d, rows)) continue;
+    }
     const windowStart = new Date(t - 3 * 3600e3).toISOString();
     const windowEnd = new Date(t + 3 * 3600e3).toISOString();
     const near = await db.from("transactions")
