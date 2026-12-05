@@ -17,11 +17,12 @@ export function displayMerchant(raw: string): string {
 }
 
 const RULES: Array<[RegExp, string]> = [
+  [/\b(insurance|prudential|axa|singlife|ntuc income|income insurance|aia|great eastern|manulife|aviva|fwd|tokio marine|hsbc life|chubb|msig|etiqa|sompo|allianz|careshield|medishield|eldershield)\b/, "Insurance"],
   [/coinhako|crypto|btc/, "Invest"],
   [/\b(grab \(ride\)|tada|gojek|ryde|comfort|cdg|zig|taxi|ez ?link|simplygo|transitlink|mrt|smrt|sbs|lta|bus|train|kcic|whoosh|ktm|mtr|parking|carpark|petrol|shell|esso|caltex|spc)\b/, "Transport"],
   [/\b(fairprice|ntuc|sheng siong|cold storage|giant|don don donki|redmart|prime supermarket|hao mart)\b/, "Groceries"],
   [/\b(kitchen|cafe|caf|coffee|kopi|teh|restaurant|food|foods|eat|eatery|eating|bistro|bakery|bak kut|chicken|rice|noodle|noodles|mee|western|thai|japanese|korean|chinese|indian|ramen|sushi|hawker|canteen|kopitiam|dining|toast|bar|grill|pizza|burger|mala|hotpot|dim sum|dumpling|bubble tea|boba|mcdonald|kfc|subway|starbucks|ya kun|toast box|old chang kee|grabfood|foodpanda|deliveroo|baan ?thai|jp kr)\b/, "Food"],
-  [/\b(simba|singtel|starhub|m1|circles|sp services|sp group|town council|insurance|pacific ?light|geneco|senoko|tuas power|keppel electric|sembcorp power|city energy|city gas|myrepublic|viewqwest)\b/, "Bills"],
+  [/\b(simba|singtel|starhub|m1|circles|sp services|sp group|town council|pacific ?light|geneco|senoko|tuas power|keppel electric|sembcorp power|city energy|city gas|myrepublic|viewqwest)\b/, "Bills"],
   [/\b(openrouter|openai|chatgpt|anthropic|claude|cursor|github|vercel|supabase|perplexity|midjourney|replit|grok|xai|x ai|elevenlabs|runway|lovable|windsurf|codeium|copilot|hugging ?face|digitalocean|cloudflare|netlify|heroku|aws|amazon web services|google cloud|gcp|namecheap|godaddy|porkbun)\b/, "Tech & AI"],
   [/\b(netflix|spotify|youtube|disney|apple com|icloud|google one|x subscription|notion|adobe|microsoft)\b/, "Subscription"],
   [/\b(guardian|watsons|clinic|pharmacy|polyclinic|dental|medical|hospital|unity)\b/, "Health"],

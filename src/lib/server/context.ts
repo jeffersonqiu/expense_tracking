@@ -71,7 +71,7 @@ export function shiftMonth(ym: string, delta: number): string {
 
 /** Which household pot a category usually belongs to. */
 export function defaultPot(categoryName: string | null | undefined, hasOpenProject: boolean): "allowance" | "bills" | "project" {
-  if (categoryName === "Bills" || categoryName === "Subscription") return "bills";
+  if (categoryName === "Bills" || categoryName === "Subscription" || categoryName === "Insurance") return "bills";
   if (categoryName === "House" && hasOpenProject) return "project";
   return "allowance";
 }
