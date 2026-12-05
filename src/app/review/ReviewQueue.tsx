@@ -76,7 +76,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
       setGen((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }));
       setHistory((h) => h.filter((x) => x.id !== id));
       setToast({ key: Date.now(), text: r.error, error: true });
-    });
+    }).catch(reloadApp);
     inFlight.current.set(id, p);
   }
 
@@ -87,7 +87,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
     setSkipped((s) => [...s.filter((x) => x !== item.id), item.id]);
     setToast({ key: Date.now(), text: `Skipped · ${item.merchant}`, undoId: item.id, skip: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
-    skipInline(item.id, true).then((r) => { if (!r.ok) setToast({ key: Date.now(), text: r.error ?? "Couldn't skip.", error: true }); });
+    skipInline(item.id, true).then((r) => { if (!r.ok) setToast({ key: Date.now(), text: r.error ?? "Couldn't skip.", error: true }); }).catch(reloadApp);
   }
 
   function unskip(id: string) {
@@ -95,7 +95,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
     setGen((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }));
     setToast({ key: Date.now(), text: "Back" });
     window.scrollTo({ top: 0, behavior: "smooth" });
-    skipInline(id, false);
+    skipInline(id, false).catch(reloadApp);
   }
 
   async function undo(id: string) {
@@ -111,7 +111,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
     }
     setToast({ key: Date.now(), text: `${entry?.merchant ?? "Spend"} is back` });
     await inFlight.current.get(id);
-    const r = await undoInline(id);
+    const r = await undoInline(id).catch(() => { reloadApp(); return { ok: false, error: "Updating" }; });
     if (!r.ok) {
       if (here) setShown(id, false);
       setToast({ key: Date.now(), text: r.error ?? "Couldn't undo that one.", error: true });
@@ -188,6 +188,12 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
       )}
     </div>
   );
+}
+
+/** A server call failed outright (usually the app was updated since this page opened): reload to get the new version. */
+function reloadApp(e?: unknown) {
+  console.error(e);
+  window.location.reload();
 }
 
 function QueueToast({ t, onUndo, onDone }: { t: ToastState; onUndo: (id: string) => void; onDone: () => void }) {
