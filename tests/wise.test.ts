@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pickTopUp, pickTransfer, type Leg } from "../src/lib/pipeline/wise";
+import { runParsers } from "../src/lib/pipeline/parsers";
 
 const L = (p: Partial<Leg> & Pick<Leg, "id" | "occurredAt" | "amount" | "currency">): Leg => ({
   merchantKey: "wise", merchantRaw: "WISE ASIA-PACIFIC PTE. LTD.", paymentMethod: "UOB PayNow a/c 0856", status: "pending", duplicateOf: null, ...p,
@@ -41,5 +42,17 @@ describe("wise: transfer + bank top-up are one spend", () => {
     const tr = T({ id: "t", occurredAt: "2026-11-28T05:00:12Z", amount: 4.47, currency: "SGD" });
     const merged = T({ id: "m", occurredAt: "2026-11-28T05:00:20Z", amount: 4.47, currency: "SGD", paymentMethod: "UOB PayNow a/c 0856 → Wise" });
     expect(pickTransfer(top, [tr, merged])?.id).toBe("t");
+  });
+});
+
+describe("Wise card spends and balance top-ups", () => {
+  const base = { messageId: "w", from: "Wise <noreply@wise.com>", date: "2026-12-05T07:49:05Z", labels: [] };
+  it("a Wise card spend is the spending", () => {
+    const r = runParsers({ ...base, subject: "85,000 IDR spent at Pitch", text: "| Hello Jefferson, |\n| # You spent 85,000 IDR at Pitch. |\n| This transaction was made at 15:49 (GMT+08:00) on 5 December 2026. |" });
+    expect(r.type === "transaction" && r.txns[0]).toMatchObject({ amount: 85000, currency: "IDR", merchantRaw: "Pitch", kind: "spend", paymentMethod: "Wise card" });
+  });
+  it("adding money to the Wise balance is not a spend", () => {
+    const r = runParsers({ ...base, subject: "Money added to your account", text: "| You added 1,000,000 IDR to your account. |" });
+    expect(r).toEqual({ type: "ignored", parser: "wise", reason: "balance top-up" });
   });
 });

@@ -389,6 +389,22 @@ export const wise: Parser = {
   id: "wise",
   matches: (e) => fromDomain(e.from, "wise.com"),
   parse(e) {
+    const body = flatten(compactBody(e.text));
+    // Wise card: "You spent 85,000 IDR at Pitch."
+    const spent = /You spent ([\d][\d,.]*)\s*([A-Z]{3}) at (.+?)\.(?:\s|\||$)/.exec(body);
+    if (spent) {
+      const mo = money(spent[2], spent[1]);
+      if (!mo) return ignore("wise", "unreadable amount");
+      return ok("wise", [{
+        ...mo, occurredAt: e.date, kind: "spend", merchantRaw: spent[3]!.trim(),
+        counterpartyType: "business", paymentMethod: "Wise card", role: "rail",
+      }]);
+    }
+    // Topping up your own balance moves money, it isn't spending; the bank leg is settled separately.
+    if (/^money added/i.test(e.subject.trim()) || /You added [\d][\d,.]*\s*[A-Z]{3} to your account/.test(body)) {
+      return ignore("wise", "balance top-up");
+    }
+    if (/notifications (disabled|enabled)/i.test(e.subject)) return ignore("wise", "settings");
     if (!/^transfer sent/i.test(e.subject.trim())) {
       return /paused|cancel|refund|verify/i.test(e.subject) ? ignore("wise", "transfer status update") : { type: "unknown" };
     }

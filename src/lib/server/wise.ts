@@ -59,3 +59,34 @@ export async function mergeWiseLegs(db: SupabaseClient, userId: string, id: stri
   }
   return true;
 }
+
+/**
+ * A bank payment into Wise that only topped up your Wise balance ("You added 1,000,000 IDR
+ * to your account") is moving money: it becomes a transfer, and the Wise card spends
+ * made from that balance are the spending. Pairs each top-up email with the nearest
+ * unpaired bank payment to Wise within 45 minutes, either order of arrival.
+ */
+export async function settleWiseTopUps(db: SupabaseClient, userId: string): Promise<number> {
+  const { data: emails } = await db.from("source_emails").select("id, received_at")
+    // By subject too: emails read before the Wise reader knew top-ups have no reason set.
+    .eq("user_id", userId).ilike("from_address", "%wise.com%").ilike("subject", "money added%")
+    .or("reason.is.null,reason.neq.balance top-up · paired")
+    .gte("received_at", new Date(Date.now() - 30 * 86400e3).toISOString()).limit(20);
+  let n = 0;
+  for (const e of emails ?? []) {
+    const at = new Date(e.received_at).getTime();
+    const { data } = await db.from("transactions").select(COLS).eq("user_id", userId).eq("kind", "spend")
+      .is("duplicate_of", null).neq("status", "rejected")
+      .gte("occurred_at", new Date(at - 45 * 60e3).toISOString()).lte("occurred_at", new Date(at + 45 * 60e3).toISOString());
+    const leg0 = ((data ?? []) as Row[]).filter((r) => isWiseTopUp(leg(r)))
+      .sort((a, b) => Math.abs(new Date(a.occurred_at).getTime() - at) - Math.abs(new Date(b.occurred_at).getTime() - at))[0];
+    if (!leg0) continue;
+    await db.from("transactions").update({
+      kind: "transfer", status: "confirmed", reviewed_at: new Date().toISOString(), needs_manual_amount: false,
+      description: [leg0.description, "Wise balance top-up"].filter(Boolean).join(" · ").slice(0, 500),
+    }).eq("id", leg0.id).eq("user_id", userId);
+    await db.from("source_emails").update({ reason: "balance top-up · paired" }).eq("id", e.id).eq("user_id", userId);
+    n++;
+  }
+  return n;
+}

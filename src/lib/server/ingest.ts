@@ -10,7 +10,7 @@ import type { Decider } from "../ai/types";
 import { env } from "../env";
 import { fxRate, toBase } from "./fx";
 import { knowledgeFor } from "./knowledge";
-import { mergeWiseLegs } from "./wise";
+import { mergeWiseLegs, settleWiseTopUps } from "./wise";
 import { applyReversal, resolveHolds } from "./holds";
 import type { Knowledge } from "../ai/types";
 
@@ -202,5 +202,8 @@ export async function ingestEmail(
     }
   }
 
+  if (outcome.parser === "wise" || outcome.drafts.some((d) => /\bwise\b/.test(d.merchantKey))) {
+    await settleWiseTopUps(db, userId);
+  }
   return { messageId: email.messageId, status: outcome.status };
 }

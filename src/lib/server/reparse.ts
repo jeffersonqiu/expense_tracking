@@ -4,7 +4,7 @@ import { runParsers } from "../pipeline/parsers";
 import { labelledAmount, plausibleAmount, senderName, ZERO_DECIMAL } from "../pipeline/text";
 import { displayMerchant, merchantKey } from "../pipeline/categorize";
 import { fxRate, toBase } from "./fx";
-import { mergeWiseLegs } from "./wise";
+import { mergeWiseLegs, settleWiseTopUps } from "./wise";
 import { applyReversal, resolveHolds } from "./holds";
 import { ingestEmail } from "./ingest";
 
@@ -31,6 +31,13 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
       await db.from("source_emails").delete().eq("id", e.id).eq("user_id", userId);
       await ingestEmail(db, userId, { messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text }, null)
         .catch((err) => console.error("re-ingest summary", err));
+      fixed++;
+      continue;
+    }
+    if (r.type === "ignored") {
+      // A reader now knows this email isn't a spend (e.g. a Wise balance top-up).
+      await db.from("transactions").delete().eq("id", row.id).eq("user_id", userId);
+      await db.from("source_emails").update({ parser: r.parser, status: "ignored", reason: r.reason }).eq("id", e.id).eq("user_id", userId);
       fixed++;
       continue;
     }
@@ -136,6 +143,7 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
     if (hit) fixed++;
   }
   fixed += await resolveHolds(db, userId);
+  fixed += await settleWiseTopUps(db, userId);
 
   // Fold Wise transfers and their bank top-ups that are both still around (new or just re-read).
   const wiseRows = await db.from("transactions").select("id")
