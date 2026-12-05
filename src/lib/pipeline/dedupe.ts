@@ -18,6 +18,8 @@ export interface ExistingTxn extends DedupeCandidate {
   id: string;
   /** Only pending rows may be demoted to duplicates. */
   status: "pending" | "confirmed" | "rejected";
+  /** Already has its receipt/alert counterpart; can't absorb another by name. */
+  paired?: boolean;
 }
 
 export type DedupeDecision =
@@ -27,6 +29,21 @@ export type DedupeDecision =
 
 const RECEIPT_RAIL_WINDOW_MS = 3 * 3600e3;
 const SAME_ROLE_WINDOW_MS = 10 * 60e3;
+const SAME_MERCHANT_WINDOW_MS = 60 * 60e3;
+
+// Words too common to tie a receipt to a card alert on their own.
+const GENERIC = new Set(["singapore", "store", "online", "payment", "order", "shop", "services", "service", "company", "trading", "group", "international", "global", "paynow", "transfer", "limited"]);
+
+/** Distinctive words of a merchant key ("sp spotminders" -> ["spotminders"]). */
+function words(key: string): string[] {
+  return key.split(" ").filter((w) => w.length >= 5 && !GENERIC.has(w) && !/^\d+$/.test(w));
+}
+
+/** Same shop by name: the bank's descriptor and the shop's name share a distinctive word. */
+export function sameMerchant(a: string, b: string): boolean {
+  const wb = new Set(words(b));
+  return words(a).some((w) => wb.has(w));
+}
 
 export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): DedupeDecision {
   const t = new Date(c.occurredAt).getTime();
@@ -49,6 +66,18 @@ export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): Dedu
     if (x.role === c.role && x.merchantKey === c.merchantKey && near(x, SAME_ROLE_WINDOW_MS)) {
       return { action: "candidate_is_duplicate", of: x.id };
     }
+  }
+
+  // A receipt can misread the total (a line item, a guessed currency) while the bank
+  // alert has what was charged. Same shop within the hour, no exact pair: one spend,
+  // and the bank's amount is kept.
+  const byName = existing
+    .filter((x) => x.role !== c.role && x.status !== "rejected" && !x.paired && near(x, SAME_MERCHANT_WINDOW_MS) && sameMerchant(x.merchantKey, c.merchantKey))
+    .sort((a, b) => Math.abs(new Date(a.occurredAt).getTime() - t) - Math.abs(new Date(b.occurredAt).getTime() - t))[0];
+  if (byName) {
+    if (c.role === "receipt") return { action: "candidate_is_duplicate", of: byName.id };
+    if (byName.status === "pending") return { action: "existing_is_duplicate", id: byName.id };
+    return { action: "candidate_is_duplicate", of: byName.id };
   }
   return { action: "none" };
 }

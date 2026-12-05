@@ -121,12 +121,15 @@ export async function ingestEmail(
       .select("id, occurred_at, amount, currency, source_role, merchant_key, status")
       .eq("user_id", userId).is("duplicate_of", null)
       .gte("occurred_at", windowStart).lte("occurred_at", windowEnd);
-    const candidates: ExistingTxn[] = (near.data ?? [])
-      .filter((r) => r.source_role !== "manual")
-      .map((r) => ({
-        id: r.id, occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency,
-        role: r.source_role, merchantKey: r.merchant_key ?? "", status: r.status,
-      }));
+    const nearRows = (near.data ?? []).filter((r) => r.source_role !== "manual");
+    const pairedRows = nearRows.length
+      ? await db.from("transactions").select("duplicate_of").eq("user_id", userId).in("duplicate_of", nearRows.map((r) => r.id))
+      : { data: [] };
+    const paired = new Set((pairedRows.data ?? []).map((r) => r.duplicate_of as string));
+    const candidates: ExistingTxn[] = nearRows.map((r) => ({
+      id: r.id, occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency,
+      role: r.source_role, merchantKey: r.merchant_key ?? "", status: r.status, paired: paired.has(r.id),
+    }));
     const dup = findDuplicate({ occurredAt: d.occurredAt, amount: d.amount, currency: d.currency, role: d.role, merchantKey: d.merchantKey }, candidates);
 
     const rate = await fxRate(db, d.currency, base, d.occurredAt);
@@ -176,7 +179,7 @@ export async function ingestEmail(
       // The new receipt replaces an earlier pending bank alert; carry its payment method over.
       const rail = await db.from("transactions").select("payment_method").eq("id", dup.id).single();
       await db.from("transactions").update({ status: "rejected", duplicate_of: ins.data.id }).eq("id", dup.id).eq("user_id", userId);
-      if (rail.data?.payment_method) {
+      if (rail.data?.payment_method && !d.paymentMethod) {
         await db.from("transactions").update({ payment_method: rail.data.payment_method }).eq("id", ins.data.id);
       }
     } else if (dup.action === "none" && ins.data) {

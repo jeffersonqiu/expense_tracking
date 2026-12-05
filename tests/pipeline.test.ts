@@ -112,6 +112,16 @@ describe("dedupe", () => {
     expect(findDuplicate({ ...rail, amount: 13.6 }, [receipt])).toEqual({ action: "none" });
     expect(findDuplicate({ ...rail, occurredAt: "2026-11-15T09:00:00Z" }, [receipt])).toEqual({ action: "none" });
   });
+  it("receipt with a misread total still pairs with the card alert by shop name; the alert is kept", () => {
+    const alert = { id: "a", occurredAt: "2026-12-02T15:29:00Z", amount: 170, currency: "SGD", role: "rail" as const, merchantKey: "sp spotminders", status: "pending" as const };
+    const shop = { occurredAt: "2026-12-02T15:33:00Z", amount: 65.68, currency: "USD", role: "receipt" as const, merchantKey: "spotminders" };
+    expect(findDuplicate(shop, [alert])).toEqual({ action: "candidate_is_duplicate", of: "a" });
+    expect(findDuplicate({ ...alert, id: undefined }, [{ ...shop, id: "s", status: "pending" }])).toEqual({ action: "existing_is_duplicate", id: "s" });
+    // Already paired, a different shop, or hours apart: separate spends.
+    expect(findDuplicate(shop, [{ ...alert, paired: true }])).toEqual({ action: "none" });
+    expect(findDuplicate({ ...shop, merchantKey: "uniqlo" }, [alert])).toEqual({ action: "none" });
+    expect(findDuplicate({ ...shop, occurredAt: "2026-12-02T18:00:00Z" }, [alert])).toEqual({ action: "none" });
+  });
 });
 
 describe("processEmail", () => {
