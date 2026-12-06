@@ -165,15 +165,39 @@ export async function monthSplit(db: SupabaseClient, uid: string, householdId: s
   return s;
 }
 
+/** Singapore-time "YYYY-MM" of an ISO timestamp. */
+const sgtYm = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3600e3).toISOString().slice(0, 7);
+const ymStart = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1, -8)).toISOString();
+
+/** Each month from `fromYm` to `toYm` (inclusive, Singapore time), split by allocation. */
+export async function monthsSplit(db: SupabaseClient, uid: string, householdId: string | null, fromYm: string, toYm: string): Promise<Map<string, MonthSplit>> {
+  const out = new Map<string, MonthSplit>();
+  for (let ym = fromYm; ym <= toYm; ) {
+    out.set(ym, emptySplit());
+    const [y, m] = ym.split("-").map(Number) as [number, number];
+    ym = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+  }
+  const [ty, tm] = toYm.split("-").map(Number) as [number, number];
+  const end = new Date(Date.UTC(ty, tm, 1, -8)).toISOString();
+  for (const r of await splitRows(db, uid, householdId, ymStart(fromYm), end)) {
+    const s = out.get(sgtYm(r.occurred_at));
+    if (s) addToSplit(s, r, uid);
+  }
+  for (const s of out.values()) s.total = s.personal + s.household + s.giving;
+  return out;
+}
+
+/** The first month with any confirmed transaction (yours or the household's), or null. */
+export async function firstMonth(db: SupabaseClient, uid: string, householdId: string | null): Promise<string | null> {
+  const scope = householdId ? `user_id.eq.${uid},household_id.eq.${householdId}` : `user_id.eq.${uid}`;
+  const { data } = await db.from("transactions").select("occurred_at").or(scope).eq("status", "confirmed")
+    .is("duplicate_of", null).order("occurred_at", { ascending: true }).limit(1);
+  const first = (data as { occurred_at: string }[] | null)?.[0]?.occurred_at;
+  return first ? sgtYm(first) : null;
+}
+
 /** A year split by month (Singapore time): index 0 is January. */
 export async function yearSplit(db: SupabaseClient, uid: string, householdId: string | null, year: number): Promise<MonthSplit[]> {
-  const start = new Date(Date.UTC(year, 0, 1, -8)).toISOString();
-  const end = new Date(Date.UTC(year + 1, 0, 1, -8)).toISOString();
-  const months = Array.from({ length: 12 }, emptySplit);
-  for (const r of await splitRows(db, uid, householdId, start, end)) {
-    const m = new Date(new Date(r.occurred_at).getTime() + 8 * 3600e3).getUTCMonth();
-    addToSplit(months[m]!, r, uid);
-  }
-  for (const s of months) s.total = s.personal + s.household + s.giving;
-  return months;
+  const m = await monthsSplit(db, uid, householdId, `${year}-01`, `${year}-12`);
+  return [...m.values()];
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getContext, monthRange, shiftMonth } from "@/lib/server/context";
-import { householdMonth, monthSplit, personalMonth, yearSplit } from "@/lib/server/summary";
-import { YearChart } from "./ui/YearChart";
+import { firstMonth, householdMonth, monthSplit, monthsSplit, personalMonth, type MonthSplit } from "@/lib/server/summary";
+import { MonthChart } from "./ui/MonthChart";
 import { money, sgtDate, spendValue } from "@/lib/format";
 import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
@@ -67,23 +67,24 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const monthName = monthLabel(ym).split(" ")[0];
   const prevName = monthLabel(prev.ym).split(" ")[0];
   const prevLabel = cmp.partialDay ? `1–${cmp.partialDay} ${(prevName ?? "").slice(0, 3)}` : prevName;
-  // Year overview: monthly spending per month, then trips and ad hoc for the year.
-  const nowSgt = new Date(Date.now() + 8 * 3600e3);
-  const thisYear = nowSgt.getUTCFullYear(), thisMonth = nowSgt.getUTCMonth();
-  const yr = Number(year);
-  const months = await yearSplit(db, uid, hh?.id ?? null, yr);
-  const reached = yr < thisYear ? 12 : yr === thisYear ? thisMonth + 1 : 0;
-  // Months before tracking started are left off, so they don't read as $0 or pull the average down.
-  const firstIdx = months.findIndex((m) => m.total !== 0 || m.trip !== 0 || m.adhoc !== 0);
-  const from = firstIdx < 0 ? reached : firstIdx;
-  const lineValues = months.map((m, i) => (i >= from && i < reached ? m.total : null));
-  const monthlyYear = months.slice(0, reached).reduce((t, m) => t + m.total, 0);
-  const partial = yr === thisYear ? thisMonth : null;
-  const fullMonths = months.slice(from, partial ?? reached);
+  // Only months that have data: from the first tracked month to now.
+  const curYm = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
+  const firstYm = (await firstMonth(db, uid, hh?.id ?? null)) ?? curYm;
+  // Chart: up to 12 months ending now (or 11 months after the month shown, if it's older).
+  const chartEnd = ym < shiftMonth(curYm, -11) ? shiftMonth(ym, 11) : curYm;
+  const chartStart = [firstYm, shiftMonth(chartEnd, -11)].sort().at(-1)!;
+  const yearFrom = [firstYm, `${year}-01`].sort().at(-1)!;
+  const yearTo = [curYm, `${year}-12`].sort()[0]!;
+  const fetchFrom = [chartStart, yearFrom].sort()[0]!, fetchTo = [chartEnd, yearTo].sort().at(-1)!;
+  const byMonth = fetchFrom <= fetchTo ? await monthsSplit(db, uid, hh?.id ?? null, fetchFrom, fetchTo) : new Map<string, MonthSplit>();
+  const points = [...byMonth].filter(([k]) => k >= chartStart && k <= chartEnd).map(([k, m]) => ({ ym: k, v: m.total }));
+  const yearMonths = [...byMonth].filter(([k]) => k >= yearFrom && k <= yearTo);
+  const monthlyYear = yearMonths.reduce((t, [, m]) => t + m.total, 0);
   // An average needs at least two full months to mean anything.
-  const avgMonth = fullMonths.length >= 2 ? fullMonths.reduce((t, m) => t + m.total, 0) / fullMonths.length : null;
-  const short3 = (i: number) => new Intl.DateTimeFormat("en-SG", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(yr, i, 1)));
-  const trackedSpan = from < reached ? (from === reached - 1 ? short3(from) : `${short3(from)}–${short3(reached - 1)}`) : null;
+  const fullMonths = points.filter((p) => p.ym !== curYm);
+  const avgMonth = fullMonths.length >= 2 ? fullMonths.reduce((t, p) => t + p.v, 0) / fullMonths.length : null;
+  const short3 = (k: string) => new Intl.DateTimeFormat("en-SG", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, 1)));
+  const trackedSpan = yearFrom <= yearTo ? (yearFrom === yearTo ? short3(yearFrom) : `${short3(yearFrom)}–${short3(yearTo)}`) : null;
   const yearTotal = monthlyYear + tripYear.personal.total + adhocYear;
   const planLines = await getPlanLines(db, uid, categories);
   const plan = planLines.some((l) => l.amount > 0) ? await planMonth(db, uid, hh?.id ?? null, planLines, ym, start, end) : null;
@@ -138,9 +139,9 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         ))}
       </div>
 
-      {/* The month: regular spending, its trend across the year, then what it's made of. */}
+      {/* The month: monthly spending, its trend, then the three parts that add up to it. */}
       <div className="month-bar">
-        <MonthStepper ym={ym} path="/" keepScroll className="wide" />
+        <MonthStepper ym={ym} path="/" keepScroll className="wide" min={firstYm} max={curYm} />
       </div>
       <section className="hero" aria-label="Monthly spending">
         <div className="h-label">Monthly</div>
@@ -151,11 +152,10 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
             : null}
         </div>
         <div style={{ marginTop: 14 }}>
-          <YearChart values={lineValues} year={yr} selected={Number(ym.slice(5, 7)) - 1} partial={partial} avg={avgMonth} base={base} />
+          <MonthChart points={points} selected={ym} partial={curYm} avg={avgMonth} base={base} />
         </div>
       </section>
 
-      <h2 className="section-title">Spending</h2>
       <div className="list">
         {([
           ["Personal", split.personal, `/transactions?m=${ym}&alloc=personal`, IconPerson],
@@ -169,10 +169,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
             <IconChevronRight className="chev" />
           </Link>
         ))}
-        <div className="row total-row">
-          <div className="main"><div className="title">Total</div></div>
-          <div className="trail num">{money(split.total, base)}</div>
-        </div>
       </div>
 
       <h2 className="section-title">Irregular</h2>

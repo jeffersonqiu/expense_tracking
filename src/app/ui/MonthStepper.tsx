@@ -8,12 +8,18 @@ export function monthLabel(ym: string): string {
 }
 
 /** `keepScroll` stays at the same place on the page when the month changes. */
-export function MonthStepper({ ym, path, extra = "", keepScroll = false, className = "" }: { ym: string; path: string; extra?: string; keepScroll?: boolean; className?: string }) {
+/** `min`/`max` ("YYYY-MM") stop the arrows at the first and last month with data. */
+export function MonthStepper({ ym, path, extra = "", keepScroll = false, className = "", min, max }: { ym: string; path: string; extra?: string; keepScroll?: boolean; className?: string; min?: string; max?: string }) {
+  const prev = shiftMonth(ym, -1), next = shiftMonth(ym, 1);
   return (
     <div className={`stepper ${className}`.trim()}>
-      <Link href={`${path}?m=${shiftMonth(ym, -1)}${extra}`} scroll={!keepScroll} aria-label="Previous month"><IconChevronLeft /></Link>
+      {min && prev < min
+        ? <span className="off" aria-hidden="true"><IconChevronLeft /></span>
+        : <Link href={`${path}?m=${prev}${extra}`} scroll={!keepScroll} aria-label="Previous month"><IconChevronLeft /></Link>}
       <span className="label">{monthLabel(ym)}</span>
-      <Link href={`${path}?m=${shiftMonth(ym, 1)}${extra}`} scroll={!keepScroll} aria-label="Next month"><IconChevronRight /></Link>
+      {max && next > max
+        ? <span className="off" aria-hidden="true"><IconChevronRight /></span>
+        : <Link href={`${path}?m=${next}${extra}`} scroll={!keepScroll} aria-label="Next month"><IconChevronRight /></Link>}
     </div>
   );
 }

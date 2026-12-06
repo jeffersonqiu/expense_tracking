@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { yearSplit } from "../src/lib/server/summary";
+import { monthsSplit, yearSplit } from "../src/lib/server/summary";
 
 const UID = "u1";
 type Row = Record<string, unknown>;
@@ -38,5 +38,18 @@ describe("yearSplit", () => {
     const m = await yearSplit(db, UID, null, 2026);
     expect(m[5]!.total).toBe(1005);
     expect(calls.length).toBe(2);
+  });
+
+  it("splits a window that crosses a year", async () => {
+    const { db } = fakeDb([
+      spend("2026-12-31T15:00:00Z", 4),   // 31 Dec 23:00 SGT
+      spend("2026-12-31T16:30:00Z", 6),   // 1 Jan 00:30 SGT
+      spend("2027-02-10T04:00:00Z", 1),
+    ]);
+    const m = await monthsSplit(db, UID, null, "2026-11", "2027-02");
+    expect([...m.keys()]).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    expect(m.get("2026-12")!.total).toBe(4);
+    expect(m.get("2027-01")!.total).toBe(6);
+    expect(m.get("2027-02")!.total).toBe(1);
   });
 });
