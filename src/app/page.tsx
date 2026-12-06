@@ -91,7 +91,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   return (
     <Shell active="summary" pending={pendingCount}>
       <Header title="Summary">
-        <MonthStepper ym={ym} path="/" />
         <Link href="/settings" className="btn icon gear-link" aria-label="Settings"><IconGear /></Link>
       </Header>
 
@@ -119,8 +118,9 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
       )}
 
       {/* The year: one total, and the three parts that add up to it. */}
+      <h2 className="section-title">{year}</h2>
       <section className="hero" aria-label={`${year} total`}>
-        <div className="h-label">{year}</div>
+        <div className="h-label">Total</div>
         <div className="h-value">{money(yearTotal, base)}</div>
       </section>
       <div className="list">
@@ -139,7 +139,9 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
       </div>
 
       {/* The month: regular spending, its trend across the year, then what it's made of. */}
-      <h2 className="section-title">{monthName}</h2>
+      <div className="month-bar">
+        <MonthStepper ym={ym} path="/" keepScroll className="wide" />
+      </div>
       <section className="hero" aria-label="Monthly spending">
         <div className="h-label">Monthly</div>
         <div className="h-value">{money(split.total, base)}</div>

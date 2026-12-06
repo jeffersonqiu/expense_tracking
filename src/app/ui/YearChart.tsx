@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { money } from "@/lib/format";
 
 const MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -72,12 +73,12 @@ export function YearChart({ values, year, selected, partial, avg = null, base }:
           style={{ fill: "var(--label)", fontSize: 11, fontWeight: 600 }}>{short(sel.v)}</text>
       )}
       {MONTHS.map((m, i) => (
-        <a key={i} href={`/?m=${year}-${String(i + 1).padStart(2, "0")}`} aria-label={NAMES[i]}>
+        <Link key={i} href={`/?m=${year}-${String(i + 1).padStart(2, "0")}`} scroll={false} aria-label={NAMES[i]}>
           <title>{`${NAMES[i]} · ${values[i] == null ? "—" : money(values[i], base)}`}</title>
           <rect x={L + i * colW} y={0} width={colW} height={H} fill="transparent" />
           <text x={x(i)} y={H - 6} textAnchor="middle"
             style={{ fill: i === selected ? "var(--label)" : "var(--label-3)", fontSize: 10.5, fontWeight: i === selected ? 700 : 500 }}>{m}</text>
-        </a>
+        </Link>
       ))}
     </svg>
   );
