@@ -210,12 +210,14 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
       {plan ? (
         <>
           <Link href={`/plan?m=${ym}`} className="hero" style={{ display: "block", color: "var(--label)" }}>
-            <div className="h-label">{monthName} · monthly</div>
-            <div className="h-value" style={{ fontSize: 30 }}>{money(plan.monthActual, base)}</div>
-            <div className="bar-track" style={{ margin: "8px 0 6px" }}><div className="bar-fill" style={{ width: `${plan.monthBudget > 0 ? Math.min(100, (plan.monthActual / plan.monthBudget) * 100) : 0}%`, background: plan.monthActual > plan.monthBudget ? "var(--bad)" : undefined }} /></div>
-            <div className="h-foot">{plan.monthActual > plan.monthBudget ? <span className="bad">{money(plan.monthActual - plan.monthBudget, base)} over</span> : `${money(plan.monthBudget - plan.monthActual, base)} left`} of {money(plan.monthBudget, base)}</div>
+            <div className="h-label">Monthly budget</div>
+            <div className="h-value" style={{ fontSize: 30 }}>
+              {plan.monthSpent > plan.monthBudget ? <span className="bad">{money(plan.monthSpent - plan.monthBudget, base)} over</span> : `${money(plan.monthBudget - plan.monthSpent, base)} left`}
+            </div>
+            <div className="bar-track" style={{ margin: "8px 0 6px" }}><div className="bar-fill" style={{ width: `${plan.monthBudget > 0 ? Math.min(100, (plan.monthSpent / plan.monthBudget) * 100) : 0}%`, background: plan.monthSpent > plan.monthBudget ? "var(--bad)" : undefined }} /></div>
+            <div className="h-foot">{money(plan.monthSpent, base)} of {money(plan.monthBudget, base)}</div>
           </Link>
-          <PlanList rows={plan.rows} base={base} ym={ym} />
+          <PlanList rows={plan.rows} base={base} ym={ym} unbudgeted={plan.unbudgeted} />
         </>
       ) : (
         <div className="list">

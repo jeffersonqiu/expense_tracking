@@ -18,7 +18,7 @@ function Bar({ actual, budget }: { actual: number; budget: number }) {
 }
 
 /** Budget groups (tap to open their lines), then yearly lines. Each line opens what counted toward it. */
-export function PlanList({ rows, base, ym }: { rows: PlanRow[]; base: string; ym: string }) {
+export function PlanList({ rows, base, ym, unbudgeted = 0 }: { rows: PlanRow[]; base: string; ym: string; unbudgeted?: number }) {
   const { groups, yearly } = planGroups(rows);
   const lineHref = (r: PlanRow) => `/plan/line/${r.lineIds[0]}?m=${ym}`;
   return (
@@ -44,6 +44,14 @@ export function PlanList({ rows, base, ym }: { rows: PlanRow[]; base: string; ym
             </div>
           </details>
         ))}
+        {/* Monthly spending no line covers, so the rows add up to the month's total. */}
+        {Math.abs(unbudgeted) >= 0.005 && (
+          <Link className="row" href={`/transactions?m=${ym}`}>
+            <div className="main"><div className="title">Unbudgeted</div></div>
+            <div className="trail num">{money(unbudgeted, base)}</div>
+            <IconChevronRight className="chev" />
+          </Link>
+        )}
       </div>
       {yearly.length > 0 && (
         <>

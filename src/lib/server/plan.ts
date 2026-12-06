@@ -29,12 +29,18 @@ export async function getPlanLines(db: SupabaseClient, uid: string, categories: 
 /** Plan vs actual for a month ("YYYY-MM"); yearly lines are year to date. */
 export async function planMonth(db: SupabaseClient, uid: string, householdId: string | null, lines: PlanLine[], ym: string, monthStart: string, monthEnd: string) {
   const scope = householdId ? `user_id.eq.${uid},household_id.eq.${householdId}` : `user_id.eq.${uid}`;
-  const { data } = await db.from("transactions")
-    .select("id, user_id, occurred_at, merchant, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, household_pot, giving_kind, adhoc_bucket_id, reimbursed_at, shared_shares(amount, settled_at)")
-    .or(scope).eq("status", "confirmed").is("duplicate_of", null).neq("kind", "card_payment")
-    .gte("occurred_at", yearStart(ym)).lt("occurred_at", monthEnd).limit(10000);
+  // Read in pages: the API caps a response at 1000 rows, and a year runs past that.
+  const data: unknown[] = [];
+  for (let from = 0; from < 50_000; from += 1000) {
+    const page = await db.from("transactions")
+      .select("id, user_id, occurred_at, merchant, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, household_pot, giving_kind, adhoc_bucket_id, reimbursed_at, shared_shares(amount, settled_at)")
+      .or(scope).eq("status", "confirmed").is("duplicate_of", null).neq("kind", "card_payment")
+      .gte("occurred_at", yearStart(ym)).lt("occurred_at", monthEnd).order("id").range(from, from + 999);
+    data.push(...(page.data ?? []));
+    if (!page.data || page.data.length < 1000) break;
+  }
   const txns: PlanTxn[] = [];
-  for (const r of (data ?? []) as (SummaryRow & { occurred_at: string; merchant: string | null; household_pot: string | null; giving_kind: string | null; adhoc_bucket_id: string | null })[]) {
+  for (const r of data as (SummaryRow & { occurred_at: string; merchant: string | null; household_pot: string | null; giving_kind: string | null; adhoc_bucket_id: string | null })[]) {
     // Household spends count whoever paid; everything else only your own.
     if (r.allocation !== "household" && r.user_id !== uid) continue;
     const value = r.allocation === "personal" || r.allocation === "shared" ? myShare(r) : spendValue(r.kind, r.base_amount == null ? null : Number(r.base_amount));

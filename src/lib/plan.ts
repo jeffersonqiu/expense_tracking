@@ -34,6 +34,8 @@ export interface PlanTxn {
 }
 
 export const SPENDING = new Set(["personal", "shared", "household", "giving", "trip", "adhoc"]);
+/** Monthly spending (trips and ad hoc are yearly). Matches the Summary's monthly total. */
+export const MONTHLY = new Set(["personal", "shared", "household", "giving"]);
 
 export function keywordList(k: string | null): string[] {
   return (k ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -62,7 +64,8 @@ export function sourcesOf(t: PlanTxn): string[] {
 export function lineFor(t: PlanTxn, lines: PlanLine[]): PlanLine | null {
   const m = (t.merchant ?? "").toLowerCase();
   if (m && t.allocation !== "work" && t.allocation !== "investment") {
-    const byKw = lines.find((l) => keywordList(l.keywords).some((k) => m.includes(k)));
+    // A monthly line only takes monthly spending, so a trip or ad hoc spend never lands in it.
+    const byKw = lines.find((l) => (l.period === "year" || MONTHLY.has(t.allocation)) && keywordList(l.keywords).some((k) => m.includes(k)));
     if (byKw) return byKw;
   }
   if (!SPENDING.has(t.allocation)) return null;
@@ -102,8 +105,11 @@ export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string)
   }
   let unplanned = 0;
   let unplannedMonth = 0;
+  let monthSpent = 0;      // monthly spending this month: the Summary's "Monthly"
+  let monthBudgeted = 0;   // the part of it that landed in a monthly row
   for (const t of txns) {
     const inMonth = t.occurred_at >= monthStart;
+    if (inMonth && MONTHLY.has(t.allocation)) monthSpent += t.value;
     const l = lineFor(t, sorted);
     if (!l) {
       if (SPENDING.has(t.allocation) && inMonth) unplannedMonth += t.value;
@@ -112,6 +118,7 @@ export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string)
     }
     const r = rows.get(rowKey(l))!;
     if (r.period === "year" || inMonth) { r.actual += t.value; r.txns.push(t); }
+    if (r.period === "month" && inMonth && MONTHLY.has(t.allocation)) monthBudgeted += t.value;
   }
   const list = [...rows.values()];
   for (const r of list) r.txns.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
@@ -123,6 +130,8 @@ export function planRows(lines: PlanLine[], txns: PlanTxn[], monthStart: string)
     monthBudget: monthRows.reduce((s, r) => s + r.budget, 0),
     yearlyMonthly: sorted.filter((l) => l.period === "year").reduce((s, l) => s + l.amount, 0),
     monthActual: monthRows.reduce((s, r) => s + r.actual, 0),
+    monthSpent,
+    unbudgeted: monthSpent - monthBudgeted,  // monthly spending no monthly line covers
   };
 }
 

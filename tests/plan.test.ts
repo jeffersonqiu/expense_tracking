@@ -39,4 +39,21 @@ describe("plan", () => {
     expect(p.monthBudget).toBe(1000 + 100 + 450 + 800 + 300);
     expect(p.monthActual).toBe(450);
   });
+
+  it("budget rows plus unbudgeted equal the month's monthly spending", () => {
+    const p = planRows(lines, [
+      T({ value: 50 }),                                                   // Allowance
+      T({ merchant: "AXA Insurance", value: 300 }),                       // AXA (monthly keyword line)
+      T({ allocation: "trip", merchant: "AXA travel cover", value: 40 }), // trip: never in a monthly line
+      T({ allocation: "household", household_pot: "bills", value: 400 }),
+      T({ allocation: "giving", giving_kind: "regular", value: 20 }),     // no line: unbudgeted
+      T({ allocation: "adhoc", value: 999 }),                             // yearly, not monthly
+      T({ allocation: "work", value: 77 }),                               // not spending
+    ], "2026-11-01T00:00:00Z");
+    const monthly = 50 + 300 + 400 + 20;
+    expect(p.monthSpent).toBe(monthly);
+    expect(p.unbudgeted).toBe(20);
+    const monthRows = p.rows.filter((r) => r.period === "month").reduce((s, r) => s + r.actual, 0);
+    expect(monthRows + p.unbudgeted).toBe(monthly);
+  });
 });
