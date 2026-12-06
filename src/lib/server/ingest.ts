@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IncomingEmail } from "../pipeline/types";
 import { processEmail, type ProcessOutcome } from "../pipeline/process";
+import { householdPotFor, tripBucketFor } from "../pipeline/categorize";
 import { capturedAlready, findDuplicate, type ExistingTxn } from "../pipeline/dedupe";
 import { OpenRouterHaiku } from "../ai/openrouter";
 import { GuardedDecider } from "../ai/budget";
@@ -171,12 +172,12 @@ export async function ingestEmail(
       claim_status: allocation === "work" ? "to_claim" : null,
       household_id: allocation === "household" ? householdId : null,
       // A project needs a specific project; the AI only proposes the pot, so "project" lands as allowance + review.
-      household_pot: allocation === "household" ? (d.householdPot === "project" ? "allowance" : d.householdPot ?? "allowance") : null,
+      household_pot: allocation === "household" ? householdPotFor(d.categoryName, false) : null,
       giving_kind: allocation === "giving" ? d.givingKind ?? "adhoc" : null,
       project_id: null,
       suggestion: d.suggestion,
       trip_id: d.tripId,
-      trip_bucket: d.tripId ? d.tripBucket ?? "daily" : null,
+      trip_bucket: d.tripId ? tripBucketFor(d.categoryName) : null,
       confidence: d.confidence,
       classifier: d.classifier,
       needs_manual_amount: d.needsManualAmount,

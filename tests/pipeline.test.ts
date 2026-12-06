@@ -257,11 +257,11 @@ describe("household utilities", () => {
 });
 
 describe("hotels", () => {
-  it("hotels and stays go to Hotels, flights stay in Travel", () => {
+  it("hotels and stays go to Hotels, flights are Transport", () => {
     expect(keywordCategory("THE RITZ CARLTON JKT O JAKARTA SLT")).toBe("Hotels");
     expect(keywordCategory("Marriott Bonvoy")).toBe("Hotels");
     expect(keywordCategory("AIRBNB * HM8XYZ")).toBe("Hotels");
-    expect(keywordCategory("Singapore Airlines")).toBe("Travel");
+    expect(keywordCategory("Singapore Airlines")).toBe("Transport");
   });
 });
 

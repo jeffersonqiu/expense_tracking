@@ -12,7 +12,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { fxRate, toBase } from "@/lib/server/fx";
 import { newIngestKey } from "@/lib/server/security";
 import { fromLocalInput } from "@/lib/format";
-import { keywordCategory, merchantKey, displayMerchant, isHouseholdUtility } from "@/lib/pipeline/categorize";
+import { keywordCategory, merchantKey, displayMerchant, isHouseholdUtility, tripBucketFor, householdPotFor } from "@/lib/pipeline/categorize";
 import { knowledgeFor } from "@/lib/server/knowledge";
 import { learnForUser } from "@/lib/server/learn";
 import { nearbyTrips, sgtWhen } from "@/lib/pipeline/process";
@@ -176,8 +176,10 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   }
   if (allocation === "trip" && !tripId && f.decision !== "reject") back(returnTo, "Pick the trip (or name a new one).");
 
-  // Household pot and project (a new project can be started right from the card)
-  const pot = allocation === "household" ? f.household_pot || "allowance" : null;
+  // Household pot follows the category, or is a project when one is chosen (a new one can be started from the card).
+  const chosenCat = categories.find((c) => c.id === f.category_id)?.name ?? null;
+  const wantsProject = !!f.project_id && (f.project_id !== "__new" || !!f.new_project_name);
+  const pot = allocation === "household" ? householdPotFor(chosenCat, wantsProject) : null;
   const givingKind = allocation === "giving" ? f.giving_kind || "adhoc" : null;
   // Ad hoc bucket (a new one can be named right from the card).
   let bucketId: string | null = null;
@@ -228,7 +230,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
     adhoc_bucket_id: bucketId,
     project_id: projectId,
     trip_id: tripId,
-    trip_bucket: tripId ? f.trip_bucket || "daily" : null,
+    trip_bucket: tripId ? tripBucketFor(chosenCat) : null,
     ...(allocation === "trip" && !tripId ? { allocation: "personal" } : {}),
     description: f.description || null,
     needs_manual_amount: false,
@@ -302,7 +304,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
       corrected_allocation: !!f.id && f.decision !== "reject" && (suggested.allocation ?? "personal") !== finalAllocation,
       corrected_pot: !!f.id && f.decision !== "reject" && (finalAllocation === "household" || finalAllocation === "giving") && (suggested.pot ?? null) !== finalPot,
       final_trip: tripId ? trips.find((t) => t.id === tripId)?.name ?? null : null,
-      final_trip_bucket: tripId ? f.trip_bucket || "daily" : null,
+      final_trip_bucket: tripId ? tripBucketFor(chosenCat) : null,
       corrected_trip: !!f.id && f.decision !== "reject" && (suggested.trip ?? null) !== tripId,
     });
     if (logErr) console.error("decision_log", logErr);
@@ -551,7 +553,7 @@ export async function suggestCategories() {
       if (!catId) return;
       const base = d.allocation === "household" && !hasHousehold ? "personal" : d.allocation ?? "personal";
       const allocation = d.trip && base === "personal" ? "trip" : base;
-      const pot = allocation === "household" ? (d.pot === "project" ? "allowance" : d.pot ?? "allowance")
+      const pot = allocation === "household" ? householdPotFor(d.category, false)
         : allocation === "giving" ? d.givingKind ?? "adhoc" : null;
       const suggestion = {
         category: d.category, allocation, pot, source: ai.name, trip: d.trip ?? null, bucket: d.trip ? d.bucket ?? "daily" : null,
@@ -564,7 +566,7 @@ export async function suggestCategories() {
         household_id: allocation === "household" ? households[0]!.id : null,
         claim_status: allocation === "work" ? "to_claim" : null,
         classifier: ai.name, confidence: d.categoryConfidence, suggestion,
-        trip_id: d.trip ?? null, trip_bucket: d.trip ? d.bucket ?? "daily" : null,
+        trip_id: d.trip ?? null, trip_bucket: d.trip ? tripBucketFor(d.category) : null,
       }).eq("id", t.id).eq("user_id", uid);
       filled++;
     } catch (err) {

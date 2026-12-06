@@ -7,7 +7,7 @@ import { isHouseholdUtility } from "@/lib/pipeline/categorize";
 import { money, sgtDateTime, toLocalInput } from "@/lib/format";
 import { tripDates } from "@/lib/server/trips";
 import type { AdhocBucket } from "@/lib/server/context";
-import { defaultPot, type Category, type Household, type Project, type Trip } from "@/lib/server/context";
+import { type Category, type Household, type Project, type Trip } from "@/lib/server/context";
 
 export interface TxnRow {
   id: string;
@@ -113,7 +113,6 @@ export function TxnForm({
     && households.length > 0 && isHouseholdUtility(txn.merchant_raw ?? txn.merchant ?? "");
   // "Shared" is retired: old shared spends show as Personal (their shares are kept in Balances).
   const allocation = utilityHint ? "household" : txn?.allocation === "shared" ? "personal" : txn?.allocation ?? "personal";
-  const pot = utilityHint ? "bills" : txn?.household_pot ?? defaultPot(catName, openProjects.length > 0);
 
   const suggested = mode === "review" && !!txn?.category_id && txn.classifier !== "manual";
   // Quick picks: the current/AI choice, then Jev's ranking, then your most-used categories.
@@ -193,16 +192,12 @@ export function TxnForm({
           )}
           {households.length === 1 && <input type="hidden" name="household_id" value={households[0]!.id} />}
           {households.length === 0 && <div className="irow"><span className="irow-label bad">No household yet</span></div>}
-          <label className="irow"><span className="irow-label">Pot</span>
-            <span className="irow-value">{sel("household_pot", pot, [
-              { value: "allowance", label: "Allowance" }, { value: "bills", label: "Bills" }, { value: "project", label: "Project" },
-            ])}</span></label>
-          <div className="when-project">
+          <div>
             <label className="irow"><span className="irow-label">Project</span>
-              <span className="irow-value">{sel("project_id", txn?.project_id ?? openProjects[0]?.id ?? "__new",
-                openProjects.map((p) => ({ value: p.id, label: p.name })), <option value="__new">New project…</option>)}</span></label>
+              <span className="irow-value">{sel("project_id", txn?.project_id ?? "",
+                [{ value: "", label: "None" }, ...openProjects.map((p) => ({ value: p.id, label: p.name }))], <option value="__new">New project…</option>)}</span></label>
             <label className="irow when-newproject"><span className="irow-label">Name</span>
-              <span className="irow-value"><input name="new_project_name" placeholder="Renovation 2026" maxLength={80} aria-label="New project name" /></span></label>
+              <span className="irow-value"><input name="new_project_name" maxLength={80} aria-label="New project name" /></span></label>
           </div>
         </div>
 
@@ -212,12 +207,6 @@ export function TxnForm({
               <TripSelect value={txn?.trip_id ?? ""} placeholder={trips.length ? "Choose" : "None"} near={sgtDay(txn?.occurred_at)}
                 options={tripOptions(trips, txn?.occurred_at, txn?.trip_id).map((t) => ({ id: t.id, label: `${t.name} · ${tripDates(t)}${t.kind === "business" ? " · Business" : ""}` }))} />
             </span></label>
-          <div className="when-trip">
-            <label className="irow"><span className="irow-label">Spent on</span>
-              <span className="irow-value">{sel("trip_bucket", txn?.trip_bucket ?? "daily", [
-                { value: "daily", label: "Daily" }, { value: "transport", label: "Transport" }, { value: "hotels", label: "Hotels" },
-              ])}</span></label>
-          </div>
         </div>
 
         <div className="when-not-giving">

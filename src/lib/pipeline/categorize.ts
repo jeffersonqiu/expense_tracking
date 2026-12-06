@@ -30,7 +30,7 @@ const RULES: Array<[RegExp, string]> = [
   [/\b(uniqlo|h&m|zara|cotton on|tommy|north face|nike|adidas)\b/, "Clothes"],
   [/\b(shopee|lazada|amazon|aliexpress|taobao|qoo10|gain city|courts|harvey norman|best denki|challenger|ishopchangi)\b/, "Shopping"],
   [/\b(hotel|hotels|marriott|hilton|hyatt|ritz|carlton|shangri ?la|four seasons|mandarin oriental|accor|novotel|ibis|sofitel|pullman|fairmont|swissotel|ihg|intercontinental|holiday inn|crowne plaza|westin|sheraton|st regis|w hotel|aloft|mercure|airbnb|agoda|booking com|hostel|resort|villa|ryokan|capsule)\b/, "Hotels"],
-  [/\b(airline|airlines|airasia|scoot|singapore airlines|sia|jetstar|cathay pacific|garuda|batik|lion air|emirates|qatar|klook|trip com|traveloka|expedia|changi|airport)\b/, "Travel"],
+  [/\b(airline|airlines|airasia|scoot|singapore airlines|sia|jetstar|cathay pacific|garuda|batik|lion air|emirates|qatar|trip com|traveloka|expedia|changi|airport|flight|flights)\b/, "Transport"],
   [/\b(donation|donations|donate|charity|charities|giving sg|giving\.sg|givingsg|simplygiving|community chest|comchest|red cross|salvation army|food from the heart|willing hearts|sg enable|church|temple|mosque|tithe|tithes|offering|zakat|fidyah|ang ?bao|ang ?pow|hongbao|yayasan|gereja|panti asuhan|masjid|vihara|pura)\b/, "Giving"],
   [/\b(cinema|golden village|shaw|cathay|steam|playstation|nintendo)\b/, "Entertainment"],
 ];
@@ -50,4 +50,15 @@ const HOUSEHOLD_UTILITY = /\b(sp group|sp services|sp digital|pacific ?light|gen
 
 export function isHouseholdUtility(merchantRaw: string): boolean {
   return HOUSEHOLD_UTILITY.test(merchantKey(merchantRaw)) || HOUSEHOLD_UTILITY.test(merchantRaw.toLowerCase());
+}
+
+/** A trip spend's budget bucket follows its category: no separate "spent on" choice. */
+export function tripBucketFor(category: string | null | undefined): "daily" | "transport" | "hotels" {
+  return category === "Hotels" ? "hotels" : category === "Transport" ? "transport" : "daily";
+}
+
+/** A household spend's pot: a project when one is chosen, otherwise from the category. */
+export function householdPotFor(category: string | null | undefined, hasProject: boolean): "allowance" | "bills" | "project" {
+  if (hasProject) return "project";
+  return category === "Bills" || category === "Insurance" ? "bills" : "allowance";
 }

@@ -109,7 +109,11 @@ export interface Decision {
 export const CATEGORY_HINTS: Record<string, string> = {
   Giving: "Money given away: regular allowance to parents or family, gifts, donations, charity, religious offerings, red packets.",
   Hotels: "Places to stay: hotels, Airbnb, resorts, hostels.",
-  Travel: "Getting to and between destinations: flights, trains between cities, travel bookings.",
+  Transport: "Getting around and getting there: rides, taxis, public transport, fuel, parking, flights, trains between cities.",
+  Subscription: "Recurring media and lifestyle plans: streaming, music, news, apps, memberships. Not AI or developer tools (Tech & AI).",
+  "Tech & AI": "AI tools, developer tools, cloud and hosting, domains, including their subscriptions.",
+  Shopping: "Goods not covered by a more specific category (not clothes, groceries or home items).",
+  House: "Things for the home: furniture, appliances, repairs, supplies.",
 };
 
 export const ALLOCATION_GUIDE: Record<Allocation, string> = {

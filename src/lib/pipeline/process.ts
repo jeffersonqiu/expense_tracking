@@ -3,7 +3,7 @@ import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
 import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold } from "./text";
-import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey } from "./categorize";
+import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey, tripBucketFor } from "./categorize";
 
 export interface ProcessContext {
   /** Facts and similar past decisions relevant to this spend (from the learning loop). */
@@ -37,7 +37,7 @@ export function tripByDate(trips: TripOption[], occurredAt: string, category: st
     return t >= start && t <= end;
   });
   if (!hit) return null;
-  return { id: hit.id, bucket: category === "Hotels" ? "hotels" : category === "Travel" ? "transport" : "daily" };
+  return { id: hit.id, bucket: tripBucketFor(category) };
 }
 
 /** What the AI (or the fallback rules) proposed, kept to compare with the final decision.
