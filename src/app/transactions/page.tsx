@@ -33,7 +33,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   let q = db.from("transactions")
     .select("id, occurred_at, amount, currency, base_amount, base_currency, kind, merchant, category_id, allocation, payment_method")
     .eq("user_id", uid).eq("status", status === "rejected" ? "rejected" : "confirmed").gte("occurred_at", start).lt("occurred_at", end);
-  q = status === "cards" ? q.eq("kind", "card_payment") : status === "confirmed" ? q.neq("kind", "card_payment") : q;
+  // Money moved between your own accounts (card payments, Wise top-ups) is listed apart from spending.
+  q = status === "cards" ? q.in("kind", ["card_payment", "transfer"]) : status === "confirmed" ? q.not("kind", "in", "(card_payment,transfer)") : q;
   // Drill-down from Summary: one allocation, optionally one category within it.
   const alloc = sp.alloc && ALLOC_LABEL[sp.alloc] ? sp.alloc : null;
   if (alloc) q = alloc === "personal" ? q.in("allocation", ["personal", "shared"]) : q.eq("allocation", alloc);
@@ -83,7 +84,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       <div style={{ marginBottom: 4 }}>
         <div className="seg links" style={{ maxWidth: 380 }}>
           <Link href={`/transactions?m=${ym}`} aria-current={status === "confirmed" ? "page" : undefined}>Accepted</Link>
-          <Link href={`/transactions?m=${ym}&status=cards`} aria-current={status === "cards" ? "page" : undefined}>Card payments</Link>
+          <Link href={`/transactions?m=${ym}&status=cards`} aria-current={status === "cards" ? "page" : undefined}>Transfers</Link>
           <Link href={`/transactions?m=${ym}&status=rejected`} aria-current={status === "rejected" ? "page" : undefined}>Rejected</Link>
         </div>
       </div>

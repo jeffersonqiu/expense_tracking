@@ -83,6 +83,9 @@ export async function settleWiseTopUps(db: SupabaseClient, userId: string): Prom
     if (!leg0) continue;
     await db.from("transactions").update({
       kind: "transfer", status: "confirmed", reviewed_at: new Date().toISOString(), needs_manual_amount: false,
+      // Moving money to your own Wise balance belongs to no budget, trip or claim.
+      allocation: "personal", category_id: null, trip_id: null, trip_bucket: null, claim_status: null,
+      household_id: null, household_pot: null, giving_kind: null, adhoc_bucket_id: null, project_id: null,
       description: [leg0.description, "Wise balance top-up"].filter(Boolean).join(" · ").slice(0, 500),
     }).eq("id", leg0.id).eq("user_id", userId);
     await db.from("source_emails").update({ reason: "balance top-up · paired" }).eq("id", e.id).eq("user_id", userId);

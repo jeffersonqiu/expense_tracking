@@ -32,7 +32,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   const tt = (await tripTotals(db, [t])).get(t.id)!;
   const { data: spends } = await db.from("transactions")
     .select("id, occurred_at, merchant, amount, currency, base_amount, kind, allocation, trip_bucket, status")
-    .eq("user_id", uid).eq("trip_id", t.id).neq("status", "rejected").order("occurred_at");
+    .eq("user_id", uid).eq("trip_id", t.id).neq("status", "rejected").not("kind", "in", "(card_payment,transfer)").order("occurred_at");
 
   return (
     <Shell active="trips" pending={pendingCount}>
