@@ -6,6 +6,7 @@ import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
 import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet, IconWrench } from "./ui/Icons";
 import { tripTotals, sumTotals } from "@/lib/server/trips";
+import { comparableWindow } from "@/lib/dates";
 import { getPlanLines, planMonth } from "@/lib/server/plan";
 import { PlanList } from "./plan/PlanList";
 
@@ -50,13 +51,16 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
     .filter((c) => c.v > 0)
     .sort((a, b) => b.v - a.v);
   const maxCat = Math.max(1, ...cats.map((c) => c.v));
+  // A month in progress compares with the same days of last month.
+  const cmp = comparableWindow({ start, end }, prev);
   const [split, prevSplit] = await Promise.all([
     monthSplit(db, uid, hh?.id ?? null, start, end),
-    monthSplit(db, uid, hh?.id ?? null, prev.start, prev.end),
+    monthSplit(db, uid, hh?.id ?? null, prev.start, cmp.end),
   ]);
   const totalDelta = split.total - prevSplit.total;
   const monthName = monthLabel(ym).split(" ")[0];
   const prevName = monthLabel(prev.ym).split(" ")[0];
+  const prevLabel = cmp.partialDay ? `1–${cmp.partialDay} ${(prevName ?? "").slice(0, 3)}` : prevName;
   const planLines = await getPlanLines(db, uid, categories);
   const plan = planLines.some((l) => l.amount > 0) ? await planMonth(db, uid, hh?.id ?? null, planLines, ym, start, end) : null;
 
@@ -95,7 +99,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         <div className="h-value">{money(split.total, base)}</div>
         <div className="h-foot">
           {prevSplit.total > 0
-            ? Math.abs(totalDelta) < 0.005 ? "Same as last month" : <>{money(Math.abs(totalDelta), base)} {totalDelta > 0 ? "more" : "less"} than {prevName}</>
+            ? Math.abs(totalDelta) < 0.005 ? `Same as ${prevLabel}` : <>{money(Math.abs(totalDelta), base)} {totalDelta > 0 ? "more" : "less"} than {prevLabel}</>
             : null}
         </div>
       </section>
