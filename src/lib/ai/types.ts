@@ -112,7 +112,7 @@ export const CATEGORY_HINTS: Record<string, string> = {
   Transport: "Getting around and getting there: rides, taxis, public transport, fuel, parking, flights, trains between cities.",
   Subscription: "Recurring media and lifestyle plans: streaming, music, news, apps, memberships. Not AI or developer tools (Tech & AI).",
   "Tech & AI": "AI tools, developer tools, cloud and hosting, domains, including their subscriptions.",
-  Shopping: "Goods not covered by a more specific category (not clothes, groceries or home items).",
+  Shopping: "Goods: clothes, shoes, bags, gadgets, gifts, marketplace orders. Not groceries or home items.",
   House: "Things for the home: furniture, appliances, repairs, supplies.",
 };
 

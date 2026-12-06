@@ -77,7 +77,7 @@ export interface ProcessOutcome {
   drafts: Draft[];
 }
 
-const OWN_ON_WEEKENDS = new Set(["Food", "Groceries", "Entertainment", "Shopping", "Clothes"]);
+const OWN_ON_WEEKENDS = new Set(["Food", "Groceries", "Entertainment", "Shopping"]);
 
 /** "Sat 12:29" in Singapore time: helps guess meals vs. other spends. */
 export function sgtWhen(iso: string): string {
