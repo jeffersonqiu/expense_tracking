@@ -128,25 +128,52 @@ export interface MonthSplit {
  * Trips and ad hoc are irregular and tracked by year, so they're shown apart.
  * Work (claimable), investments and card payments are listed but not spending.
  */
-export async function monthSplit(db: SupabaseClient, uid: string, householdId: string | null, start: string, end: string): Promise<MonthSplit> {
+const SPLIT_COLS = "id, user_id, occurred_at, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, reimbursed_at, shared_shares(amount, settled_at)";
+const emptySplit = (): MonthSplit => ({ personal: 0, household: 0, giving: 0, trip: 0, adhoc: 0, work: 0, investment: 0, cardPayments: 0, total: 0 });
+
+function addToSplit(s: MonthSplit, r: SummaryRow, uid: string) {
+  const base = Number(r.base_amount ?? 0);
+  if (r.kind === "card_payment") { if (r.user_id === uid) s.cardPayments += base; return; }
+  if (r.allocation === "household") { s.household += spendValue(r.kind, base); return; }
+  if (r.user_id !== uid) return;
+  if (r.allocation === "investment") s.investment += r.kind === "refund" ? -base : r.kind === "investment" || r.kind === "spend" ? base : 0;
+  else if (r.allocation === "work") s.work += spendValue(r.kind, base);
+  else if (r.allocation === "giving") s.giving += spendValue(r.kind, base);
+  else if (r.allocation === "trip") s.trip += spendValue(r.kind, base);
+  else if (r.allocation === "adhoc") s.adhoc += spendValue(r.kind, base);
+  else if (r.allocation === "personal" || r.allocation === "shared") s.personal += myShare(r);
+}
+
+/** Confirmed rows in a period, fetched in pages (the API caps a response at 1000 rows). */
+async function splitRows(db: SupabaseClient, uid: string, householdId: string | null, start: string, end: string) {
   const scope = householdId ? `user_id.eq.${uid},household_id.eq.${householdId}` : `user_id.eq.${uid}`;
-  const { data } = await db.from("transactions")
-    .select("id, user_id, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, reimbursed_at, shared_shares(amount, settled_at)")
-    .or(scope).eq("status", "confirmed").is("duplicate_of", null)
-    .gte("occurred_at", start).lt("occurred_at", end).limit(5000);
-  const s: MonthSplit = { personal: 0, household: 0, giving: 0, trip: 0, adhoc: 0, work: 0, investment: 0, cardPayments: 0, total: 0 };
-  for (const r of (data ?? []) as SummaryRow[]) {
-    const base = Number(r.base_amount ?? 0);
-    if (r.kind === "card_payment") { if (r.user_id === uid) s.cardPayments += base; continue; }
-    if (r.allocation === "household") { s.household += spendValue(r.kind, base); continue; }
-    if (r.user_id !== uid) continue;
-    if (r.allocation === "investment") s.investment += r.kind === "refund" ? -base : r.kind === "investment" || r.kind === "spend" ? base : 0;
-    else if (r.allocation === "work") s.work += spendValue(r.kind, base);
-    else if (r.allocation === "giving") s.giving += spendValue(r.kind, base);
-    else if (r.allocation === "trip") s.trip += spendValue(r.kind, base);
-    else if (r.allocation === "adhoc") s.adhoc += spendValue(r.kind, base);
-    else if (r.allocation === "personal" || r.allocation === "shared") s.personal += myShare(r);
+  const rows: (SummaryRow & { occurred_at: string })[] = [];
+  for (let from = 0; from < 50_000; from += 1000) {
+    const { data } = await db.from("transactions").select(SPLIT_COLS)
+      .or(scope).eq("status", "confirmed").is("duplicate_of", null)
+      .gte("occurred_at", start).lt("occurred_at", end).order("id").range(from, from + 999);
+    rows.push(...((data ?? []) as unknown as (SummaryRow & { occurred_at: string })[]));
+    if (!data || data.length < 1000) break;
   }
+  return rows;
+}
+
+export async function monthSplit(db: SupabaseClient, uid: string, householdId: string | null, start: string, end: string): Promise<MonthSplit> {
+  const s = emptySplit();
+  for (const r of await splitRows(db, uid, householdId, start, end)) addToSplit(s, r, uid);
   s.total = s.personal + s.household + s.giving;
   return s;
+}
+
+/** A year split by month (Singapore time): index 0 is January. */
+export async function yearSplit(db: SupabaseClient, uid: string, householdId: string | null, year: number): Promise<MonthSplit[]> {
+  const start = new Date(Date.UTC(year, 0, 1, -8)).toISOString();
+  const end = new Date(Date.UTC(year + 1, 0, 1, -8)).toISOString();
+  const months = Array.from({ length: 12 }, emptySplit);
+  for (const r of await splitRows(db, uid, householdId, start, end)) {
+    const m = new Date(new Date(r.occurred_at).getTime() + 8 * 3600e3).getUTCMonth();
+    addToSplit(months[m]!, r, uid);
+  }
+  for (const s of months) s.total = s.personal + s.household + s.giving;
+  return months;
 }

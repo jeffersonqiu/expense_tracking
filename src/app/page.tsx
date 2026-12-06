@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getContext, monthRange, shiftMonth } from "@/lib/server/context";
-import { householdMonth, monthSplit, personalMonth } from "@/lib/server/summary";
+import { householdMonth, monthSplit, personalMonth, yearSplit } from "@/lib/server/summary";
+import { YearChart } from "./ui/YearChart";
 import { money, sgtDate, spendValue } from "@/lib/format";
 import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
@@ -36,9 +37,9 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const year = ym.slice(0, 4);
   const yearTrips = trips.filter((t) => t.start_date.startsWith(year));
   const tripYear = sumTotals([...(await tripTotals(db, yearTrips)).values()]);
-  // Ad hoc is tracked by year: everything from 1 Jan to the end of the month shown.
+  // Ad hoc is tracked by year, so the overview counts the whole year so far.
   const adhocRows = await db.from("transactions").select("base_amount, kind").eq("user_id", uid).eq("status", "confirmed")
-    .eq("allocation", "adhoc").is("duplicate_of", null).gte("occurred_at", new Date(Date.UTC(Number(year), 0, 1, -8)).toISOString()).lt("occurred_at", end);
+    .eq("allocation", "adhoc").is("duplicate_of", null).gte("occurred_at", new Date(Date.UTC(Number(year), 0, 1, -8)).toISOString()).lt("occurred_at", new Date(Date.UTC(Number(year) + 1, 0, 1, -8)).toISOString());
   const adhocYear = (adhocRows.data ?? []).reduce((s, r) => s + spendValue(r.kind, r.base_amount == null ? null : Number(r.base_amount)), 0);
   const adhocBudget = adhocBuckets.reduce((s, b) => s + (b.yearly_budget ?? 0), 0);
   const claimTotal = (claims.data ?? []).reduce((s, r) => s + Number(r.base_amount ?? 0), 0);
@@ -66,6 +67,21 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const monthName = monthLabel(ym).split(" ")[0];
   const prevName = monthLabel(prev.ym).split(" ")[0];
   const prevLabel = cmp.partialDay ? `1–${cmp.partialDay} ${(prevName ?? "").slice(0, 3)}` : prevName;
+  // Year overview: monthly spending per month, then trips and ad hoc for the year.
+  const nowSgt = new Date(Date.now() + 8 * 3600e3);
+  const thisYear = nowSgt.getUTCFullYear(), thisMonth = nowSgt.getUTCMonth();
+  const yr = Number(year);
+  const months = await yearSplit(db, uid, hh?.id ?? null, yr);
+  const reached = yr < thisYear ? 12 : yr === thisYear ? thisMonth + 1 : 0;
+  // Months before tracking started are left off, so they don't read as $0 or pull the average down.
+  const firstIdx = months.findIndex((m) => m.total !== 0 || m.trip !== 0 || m.adhoc !== 0);
+  const from = firstIdx < 0 ? reached : firstIdx;
+  const lineValues = months.map((m, i) => (i >= from && i < reached ? m.total : null));
+  const monthlyYear = months.slice(0, reached).reduce((t, m) => t + m.total, 0);
+  const partial = yr === thisYear ? thisMonth : null;
+  const fullMonths = months.slice(from, partial ?? reached);
+  const avgMonth = fullMonths.length ? fullMonths.reduce((t, m) => t + m.total, 0) / fullMonths.length : null;
+  const yearTotal = monthlyYear + tripYear.personal.total + adhocYear;
   const planLines = await getPlanLines(db, uid, categories);
   const plan = planLines.some((l) => l.amount > 0) ? await planMonth(db, uid, hh?.id ?? null, planLines, ym, start, end) : null;
 
@@ -99,8 +115,37 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         </Link>
       )}
 
+      <section className="hero" aria-label={`${year} total`}>
+        <div className="h-label">{year}</div>
+        <div className="h-value">{money(yearTotal, base)}</div>
+        {avgMonth != null && <div className="h-foot">Monthly avg {money(avgMonth, base)}</div>}
+        <div style={{ marginTop: 14 }}>
+          <YearChart values={lineValues} year={yr} selected={Number(ym.slice(5, 7)) - 1} partial={partial} base={base} />
+        </div>
+      </section>
+      <div className="list">
+        <Link className="row" href={`/transactions?m=${ym}`}>
+          <span className="avatar tint"><IconWallet /></span>
+          <div className="main"><div className="title">Monthly</div><div className="subtitle">{monthName} · {money(split.total, base)}</div></div>
+          <div className="trail num">{money(monthlyYear, base)}</div>
+          <IconChevronRight className="chev" />
+        </Link>
+        {([
+          ["Trips", tripYear.personal.total, null, split.trip, "/trips", IconPlane],
+          ["Ad hoc", adhocYear, adhocBudget, split.adhoc, `/adhoc?y=${year}`, IconWrench],
+        ] as const).map(([label, ytd, budget, month, href, Icon]) => (
+          <Link className="row" href={href} key={label}>
+            <span className="avatar tint"><Icon /></span>
+            <div className="main"><div className="title">{label}</div><div className="subtitle">{monthName} · {money(month, base)}</div></div>
+            <div className="trail num">{money(ytd, base)}{budget ? <span className="small faint num" style={{ marginLeft: 6 }}>of {money(budget, base)}</span> : null}</div>
+            <IconChevronRight className="chev" />
+          </Link>
+        ))}
+      </div>
+
+      <h2 className="section-title">{monthName}</h2>
       <section className="hero" aria-label="Total spent">
-        <div className="h-label">{monthName}</div>
+        <div className="h-label">Monthly</div>
         <div className="h-value">{money(split.total, base)}</div>
         <div className="h-foot">
           {prevSplit.total > 0
@@ -127,21 +172,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           <div className="main"><div className="title">Total spent</div></div>
           <div className="trail num">{money(split.total, base)}</div>
         </div>
-      </div>
-
-      <h2 className="section-title">{year}</h2>
-      <div className="list">
-        {([
-          ["Trips", tripYear.personal.total, null, split.trip, "/trips", IconPlane],
-          ["Ad hoc", adhocYear, adhocBudget, split.adhoc, `/adhoc?y=${year}`, IconWrench],
-        ] as const).map(([label, ytd, budget, month, href, Icon]) => (
-          <Link className="row" href={href} key={label}>
-            <span className="avatar tint"><Icon /></span>
-            <div className="main"><div className="title">{label}</div><div className="subtitle">{monthName} · {money(month, base)}</div></div>
-            <div className="trail num">{money(ytd, base)}{budget ? <span className="small faint num" style={{ marginLeft: 6 }}>of {money(budget, base)}</span> : null}</div>
-            <IconChevronRight className="chev" />
-          </Link>
-        ))}
       </div>
 
       <h2 className="section-title">Not spending</h2>
