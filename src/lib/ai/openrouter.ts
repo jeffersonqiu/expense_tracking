@@ -62,7 +62,11 @@ export async function openRouterJson<T>(opts: {
     }),
     signal: AbortSignal.timeout(opts.timeoutMs),
   });
-  if (!res.ok) throw new AiReplyError(opts.purpose, `HTTP ${res.status}`);
+  if (!res.ok) {
+    // Keep the provider's reason (e.g. which schema keyword it refused) for the logs and Settings.
+    const why = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 240);
+    throw new AiReplyError(opts.purpose, `HTTP ${res.status}${why ? `: ${why}` : ""}`);
+  }
   const body = (await res.json()) as {
     choices?: { message?: { content?: string }; finish_reason?: string }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };

@@ -56,7 +56,6 @@ const SCHEMA = {
     summary: { type: "string", description: "2-3 sentences for the user: what was learned and what mistakes were found." },
     updates: {
       type: "array",
-      maxItems: 30,
       items: {
         type: "object",
         additionalProperties: false,
@@ -69,10 +68,10 @@ const SCHEMA = {
           statement: { type: "string" },
           conditions: { type: ["string", "null"] },
           category: { type: ["string", "null"] },
-          allocation: { type: ["string", "null"], enum: [...ALLOC, null] },
-          pot: { type: ["string", "null"], enum: [...POTS, null] },
-          support_delta: { type: "integer", minimum: 0, maximum: 50 },
-          contradiction_delta: { type: "integer", minimum: 0, maximum: 50 },
+          allocation: { type: ["string", "null"], description: `One of ${ALLOC.join(", ")}, or null.` },
+          pot: { type: ["string", "null"], description: `One of ${POTS.join(", ")}, or null.` },
+          support_delta: { type: "integer", description: "0 to 50." },
+          contradiction_delta: { type: "integer", description: "0 to 50." },
         },
       },
     },
@@ -140,18 +139,24 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
   }).select("id").single();
 
   try {
-    const out = await openRouterJson<{ summary: string; updates: Update[] }>({
+    const call = (reasoning: boolean) => openRouterJson<{ summary: string; updates: Update[] }>({
       apiKey: key, model: LEARN_MODEL, purpose: "learn", system: SYSTEM, user,
-      schema: SCHEMA, maxTokens: 8000, timeoutMs: 240_000, reasoning: { effort: "low", exclude: true },
+      schema: SCHEMA, maxTokens: 8000, timeoutMs: reasoning ? 200_000 : 120_000,
+      reasoning: reasoning ? { effort: "low", exclude: true } : { enabled: false },
       onCost: async (c) => {
-        runCost = c.costUsd;
+        runCost += c.costUsd;
         await db.from("ai_usage").insert({ user_id: userId, model: c.model, purpose: c.purpose, input_tokens: c.inputTokens, output_tokens: c.outputTokens, cost_usd: c.costUsd });
       },
+    });
+    // Some providers refuse reasoning together with a strict schema (HTTP 400): retry once without it.
+    const out = await call(true).catch((err) => {
+      if (String(err).includes("HTTP 400")) { console.error("learn: retrying without reasoning", err); return call(false); }
+      throw err;
     });
 
     let added = 0, updated = 0, retired = 0;
     const now = new Date().toISOString();
-    for (const u of out?.updates ?? []) {
+    for (const u of (out?.updates ?? []).slice(0, 30)) {
       const clean = {
         subject_type: SUBJECTS.includes(u.subject_type) ? u.subject_type : "pattern",
         subject: (u.subject || "").toLowerCase().slice(0, 120),
@@ -162,7 +167,7 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
         pot: u.pot && POTS.includes(u.pot) ? u.pot : null,
       };
       if (u.op === "add" && clean.subject && clean.statement) {
-        await db.from("knowledge_facts").insert({ user_id: userId, ...clean, support: Math.max(1, u.support_delta), contradictions: u.contradiction_delta, source: "learned", last_seen_at: now });
+        await db.from("knowledge_facts").insert({ user_id: userId, ...clean, support: Math.max(1, clampDelta(u.support_delta)), contradictions: clampDelta(u.contradiction_delta), source: "learned", last_seen_at: now });
         added++;
       } else if (u.op === "update" && u.fact_id && factIds.has(u.fact_id)) {
         const cur = facts.find((f) => f.id === u.fact_id)!;
@@ -170,8 +175,8 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
           ...clean,
           subject: clean.subject || cur.subject,
           statement: clean.statement || cur.statement,
-          support: Number(cur.support) + u.support_delta,
-          contradictions: Number(cur.contradictions) + u.contradiction_delta,
+          support: Number(cur.support) + clampDelta(u.support_delta),
+          contradictions: Number(cur.contradictions) + clampDelta(u.contradiction_delta),
           updated_at: now, last_seen_at: now,
         }).eq("id", u.fact_id).eq("user_id", userId);
         updated++;
@@ -217,3 +222,5 @@ export function learnFailure(err: string): string {
   if (http) return `OpenRouter error ${http}.`;
   return "Learning didn't finish.";
 }
+
+const clampDelta = (n: unknown) => Math.max(0, Math.min(50, Math.round(Number(n) || 0)));
