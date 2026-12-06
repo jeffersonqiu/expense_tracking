@@ -13,7 +13,7 @@ function short(v: number): string {
 function niceMax(v: number): number {
   if (v <= 0) return 100;
   const p = 10 ** Math.floor(Math.log10(v));
-  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  for (const m of [1, 2, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
   return 10 * p;
 }
 
@@ -22,16 +22,17 @@ function niceMax(v: number): number {
  * month; the selected month carries its value. A month still in progress is drawn
  * hollow with a dashed segment, so it doesn't read as a drop.
  */
-export function YearChart({ values, year, selected, partial, base }: {
+export function YearChart({ values, year, selected, partial, avg = null, base }: {
   values: (number | null)[];   // 12 entries; null = not reached yet
   year: number;
   selected: number | null;     // 0-11 when the month shown is in this year
   partial: number | null;      // month in progress
+  avg?: number | null;         // drawn as a dashed reference line
   base: string;
 }) {
   const W = 340, H = 156, L = 30, R = 10, T = 24, B = 22;
   const pw = W - L - R, ph = H - T - B;
-  const top = niceMax(Math.max(0, ...values.map((v) => v ?? 0)));
+  const top = niceMax(Math.max(0, avg ?? 0, ...values.map((v) => v ?? 0)));
   const x = (i: number) => L + (pw * (i + 0.5)) / 12;
   const y = (v: number) => T + ph - (ph * Math.max(0, v)) / top;
   const pts = values.map((v, i) => (v == null ? null : { i, v, cx: x(i), cy: y(v) })).filter((p): p is NonNullable<typeof p> => !!p);
@@ -50,6 +51,12 @@ export function YearChart({ values, year, selected, partial, base }: {
           <text x={L - 6} y={y(g) + 3.5} textAnchor="end" style={{ fill: "var(--label-3)", fontSize: 10 }}>{short(g)}</text>
         </g>
       ))}
+      {avg != null && avg > 0 && (
+        <g>
+          <line x1={L} x2={W - R} y1={y(avg)} y2={y(avg)} style={{ stroke: "var(--label-3)", strokeWidth: 1, strokeDasharray: "4 4" }} />
+          <text x={L + 2} y={y(avg) - 4} style={{ fill: "var(--label-2)", fontSize: 10 }}>{`avg ${short(avg)}`}</text>
+        </g>
+      )}
       {sel && <rect x={sel.cx - colW / 2 + 1} y={T - 20} width={colW - 2} height={ph + 20} rx={6} style={{ fill: "var(--tint-soft)" }} />}
       {solid.length > 1 && <path d={path(solid)} fill="none" style={{ stroke: "var(--bar)", strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" }} />}
       {last && prevOfLast && (

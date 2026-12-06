@@ -80,7 +80,10 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const monthlyYear = months.slice(0, reached).reduce((t, m) => t + m.total, 0);
   const partial = yr === thisYear ? thisMonth : null;
   const fullMonths = months.slice(from, partial ?? reached);
-  const avgMonth = fullMonths.length ? fullMonths.reduce((t, m) => t + m.total, 0) / fullMonths.length : null;
+  // An average needs at least two full months to mean anything.
+  const avgMonth = fullMonths.length >= 2 ? fullMonths.reduce((t, m) => t + m.total, 0) / fullMonths.length : null;
+  const short3 = (i: number) => new Intl.DateTimeFormat("en-SG", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(yr, i, 1)));
+  const trackedSpan = from < reached ? (from === reached - 1 ? short3(from) : `${short3(from)}–${short3(reached - 1)}`) : null;
   const yearTotal = monthlyYear + tripYear.personal.total + adhocYear;
   const planLines = await getPlanLines(db, uid, categories);
   const plan = planLines.some((l) => l.amount > 0) ? await planMonth(db, uid, hh?.id ?? null, planLines, ym, start, end) : null;
@@ -115,42 +118,38 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         </Link>
       )}
 
+      {/* The year: one total, and the three parts that add up to it. */}
       <section className="hero" aria-label={`${year} total`}>
         <div className="h-label">{year}</div>
         <div className="h-value">{money(yearTotal, base)}</div>
-        {avgMonth != null && <div className="h-foot">Monthly avg {money(avgMonth, base)}</div>}
-        <div style={{ marginTop: 14 }}>
-          <YearChart values={lineValues} year={yr} selected={Number(ym.slice(5, 7)) - 1} partial={partial} base={base} />
-        </div>
       </section>
       <div className="list">
-        <Link className="row" href={`/transactions?m=${ym}`}>
-          <span className="avatar tint"><IconWallet /></span>
-          <div className="main"><div className="title">Monthly</div><div className="subtitle">{monthName} · {money(split.total, base)}</div></div>
-          <div className="trail num">{money(monthlyYear, base)}</div>
-          <IconChevronRight className="chev" />
-        </Link>
         {([
-          ["Trips", tripYear.personal.total, null, split.trip, "/trips", IconPlane],
-          ["Ad hoc", adhocYear, adhocBudget, split.adhoc, `/adhoc?y=${year}`, IconWrench],
-        ] as const).map(([label, ytd, budget, month, href, Icon]) => (
+          ["Monthly", monthlyYear, trackedSpan, `/transactions?m=${ym}`, IconWallet],
+          ["Trips", tripYear.personal.total, null, "/trips", IconPlane],
+          ["Ad hoc", adhocYear, adhocBudget ? `of ${money(adhocBudget, base)}` : null, `/adhoc?y=${year}`, IconWrench],
+        ] as const).map(([label, v, sub, href, Icon]) => (
           <Link className="row" href={href} key={label}>
             <span className="avatar tint"><Icon /></span>
-            <div className="main"><div className="title">{label}</div><div className="subtitle">{monthName} · {money(month, base)}</div></div>
-            <div className="trail num">{money(ytd, base)}{budget ? <span className="small faint num" style={{ marginLeft: 6 }}>of {money(budget, base)}</span> : null}</div>
+            <div className="main"><div className="title">{label}</div>{sub && <div className="subtitle">{sub}</div>}</div>
+            <div className="trail num">{money(v, base)}<span className="small faint num" style={{ marginLeft: 8 }}>{yearTotal > 0 ? Math.round((v / yearTotal) * 100) : 0}%</span></div>
             <IconChevronRight className="chev" />
           </Link>
         ))}
       </div>
 
+      {/* The month: regular spending, its trend across the year, then what it's made of. */}
       <h2 className="section-title">{monthName}</h2>
-      <section className="hero" aria-label="Total spent">
+      <section className="hero" aria-label="Monthly spending">
         <div className="h-label">Monthly</div>
         <div className="h-value">{money(split.total, base)}</div>
         <div className="h-foot">
           {prevSplit.total > 0
             ? Math.abs(totalDelta) < 0.005 ? `Same as ${prevLabel}` : <>{money(Math.abs(totalDelta), base)} {totalDelta > 0 ? "more" : "less"} than {prevLabel}</>
             : null}
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <YearChart values={lineValues} year={yr} selected={Number(ym.slice(5, 7)) - 1} partial={partial} avg={avgMonth} base={base} />
         </div>
       </section>
 
@@ -169,9 +168,24 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           </Link>
         ))}
         <div className="row total-row">
-          <div className="main"><div className="title">Total spent</div></div>
+          <div className="main"><div className="title">Total</div></div>
           <div className="trail num">{money(split.total, base)}</div>
         </div>
+      </div>
+
+      <h2 className="section-title">Irregular</h2>
+      <div className="list">
+        {([
+          ["Trips", split.trip, `/transactions?m=${ym}&alloc=trip`, IconPlane],
+          ["Ad hoc", split.adhoc, `/adhoc?y=${year}`, IconWrench],
+        ] as const).map(([label, v, href, Icon]) => (
+          <Link className="row" href={href} key={label}>
+            <span className="avatar"><Icon /></span>
+            <div className="main"><div className="title">{label}</div></div>
+            <div className="trail num">{money(v, base)}</div>
+            <IconChevronRight className="chev" />
+          </Link>
+        ))}
       </div>
 
       <h2 className="section-title">Not spending</h2>
