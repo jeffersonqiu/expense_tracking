@@ -1,6 +1,6 @@
 import { saveTransaction } from "./actions";
 import { DateRange } from "./ui/DateRange";
-import { NewTripButton } from "./ui/NewTripButton";
+import { TripSelect } from "./ui/TripSelect";
 import { CategoryPicker } from "./ui/CategoryPicker";
 import { AllocationPicker } from "./ui/AllocationPicker";
 import { isHouseholdUtility } from "@/lib/pipeline/categorize";
@@ -209,22 +209,9 @@ export function TxnForm({
         <div className="when-trip-alloc">
           <label className="irow"><span className="irow-label">Trip</span>
             <span className="irow-value">
-              <select name="trip_id" defaultValue={txn?.trip_id ?? ""}>
-                <option value="">{trips.length ? "Choose" : "None"}</option>
-                {tripOptions(trips, txn?.occurred_at, txn?.trip_id).map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} · {tripDates(t)}{t.kind === "business" ? " · Business" : ""}</option>
-                ))}
-                <option value="__new">New trip…</option>
-              </select>
+              <TripSelect value={txn?.trip_id ?? ""} placeholder={trips.length ? "Choose" : "None"} near={sgtDay(txn?.occurred_at)}
+                options={tripOptions(trips, txn?.occurred_at, txn?.trip_id).map((t) => ({ id: t.id, label: `${t.name} · ${tripDates(t)}${t.kind === "business" ? " · Business" : ""}` }))} />
             </span></label>
-          <div className="when-newtrip">
-            <label className="irow"><span className="irow-label">Name</span>
-              <span className="irow-value"><input name="new_trip_name" placeholder="Italy" maxLength={80} aria-label="New trip name" /></span></label>
-            <label className="irow when-trip-only"><span className="irow-label">Type</span>
-              <span className="irow-value">{sel("new_trip_kind", "personal", [{ value: "personal", label: "Personal" }, { value: "business", label: "Business" }])}</span></label>
-            <div className="irow-block"><DateRange startName="new_trip_start" endName="new_trip_end" near={sgtDay(txn?.occurred_at)} /></div>
-            <NewTripButton />
-          </div>
           <div className="when-trip">
             <label className="irow"><span className="irow-label">Spent on</span>
               <span className="irow-value">{sel("trip_bucket", txn?.trip_bucket ?? "daily", [
