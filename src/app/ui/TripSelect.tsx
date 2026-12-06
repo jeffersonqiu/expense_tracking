@@ -15,6 +15,7 @@ export function TripSelect({ options, value, placeholder, near }: {
   const [opts, setOpts] = useState(options);
   const [current, setCurrent] = useState(value);
   const [open, setOpen] = useState(false);
+  // Starts as Business when the card is on Work; always changeable.
   const [business, setBusiness] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function TripSelect({ options, value, placeholder, near }: {
     if (!root) return;
     const val = (n: string) => (root.querySelector(`[name="${n}"]`) as HTMLInputElement | null)?.value ?? "";
     setBusy(true); setError(null);
-    const r = await createTripInline({ name: val("trip_name"), kind: business ? "business" : val("trip_kind"), start: val("trip_start"), end: val("trip_end") })
+    const r = await createTripInline({ name: val("trip_name"), kind: val("trip_kind"), start: val("trip_start"), end: val("trip_end") })
       .catch(() => ({ ok: false as const, error: "Couldn't create the trip." }));
     setBusy(false);
     if (!r.ok) { setError(r.error); return; }
@@ -63,12 +64,10 @@ export function TripSelect({ options, value, placeholder, near }: {
             <div className="igroup">
               <label className="irow"><span className="irow-label">Name</span>
                 <span className="irow-value"><input name="trip_name" maxLength={80} autoFocus aria-label="Trip name" /></span></label>
-              {!business && (
-                <label className="irow"><span className="irow-label">Type</span>
-                  <span className="irow-value"><select name="trip_kind" defaultValue="personal">
-                    <option value="personal">Personal</option><option value="business">Business</option>
-                  </select></span></label>
-              )}
+              <label className="irow"><span className="irow-label">Type</span>
+                <span className="irow-value"><select name="trip_kind" defaultValue={business ? "business" : "personal"}>
+                  <option value="personal">Personal</option><option value="business">Business</option>
+                </select></span></label>
               <div className="irow-block"><DateRange startName="trip_start" endName="trip_end" near={near} /></div>
             </div>
           </div>
