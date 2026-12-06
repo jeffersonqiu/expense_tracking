@@ -21,7 +21,7 @@ const ALLOC = ["personal", "work", "trip", "household", "giving", "investment", 
 const POTS = ["allowance", "bills", "project", "parents", "regular", "adhoc"]; // household pots, or giving branches
 const SUBJECTS = ["merchant", "brand", "person", "place", "trip", "pattern", "lesson"];
 
-const SYSTEM = [
+export const SYSTEM = [
   "You maintain a small knowledge base that helps an expense app file one person's spending the way they would.",
   "You get their recent review decisions (what the AI suggested vs what they chose; corrections matter most) and the current facts.",
   "Write facts that generalise: brands across branches, people (PayNow recipients), places/trips, and time/amount patterns.",
@@ -48,7 +48,7 @@ interface Update {
   contradiction_delta: number;
 }
 
-const SCHEMA = {
+export const SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["summary", "updates"],
@@ -139,19 +139,15 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
   }).select("id").single();
 
   try {
-    const call = (reasoning: boolean) => openRouterJson<{ summary: string; updates: Update[] }>({
+    // Sonnet 5.5 requires reasoning. The schema must stay within what Anthropic's strict mode accepts
+    // (no enums containing null, no numeric or array limits): tests/learn.test.ts checks it.
+    const out = await openRouterJson<{ summary: string; updates: Update[] }>({
       apiKey: key, model: LEARN_MODEL, purpose: "learn", system: SYSTEM, user,
-      schema: SCHEMA, maxTokens: 8000, timeoutMs: reasoning ? 200_000 : 120_000,
-      reasoning: reasoning ? { effort: "low", exclude: true } : { enabled: false },
+      schema: SCHEMA, maxTokens: 8000, timeoutMs: 200_000, reasoning: { effort: "low", exclude: true },
       onCost: async (c) => {
         runCost += c.costUsd;
         await db.from("ai_usage").insert({ user_id: userId, model: c.model, purpose: c.purpose, input_tokens: c.inputTokens, output_tokens: c.outputTokens, cost_usd: c.costUsd });
       },
-    });
-    // Some providers refuse reasoning together with a strict schema (HTTP 400): retry once without it.
-    const out = await call(true).catch((err) => {
-      if (String(err).includes("HTTP 400")) { console.error("learn: retrying without reasoning", err); return call(false); }
-      throw err;
     });
 
     let added = 0, updated = 0, retired = 0;
