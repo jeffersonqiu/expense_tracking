@@ -106,7 +106,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           ["Personal", split.personal, `/transactions?m=${ym}&alloc=personal`, IconPerson],
           ["Household", split.household, `/household?m=${ym}`, IconHouse],
           ["Giving", split.giving, `/giving?m=${ym}`, IconHeart],
-          ["Trips", split.trip, `/transactions?m=${ym}&alloc=trip`, IconPlane],
           ["Ad hoc", split.adhoc, `/adhoc?y=${ym.slice(0, 4)}`, IconWrench],
         ] as const).map(([label, v, href, Icon]) => (
           <Link className="row" href={href} key={label}>
@@ -120,6 +119,16 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           <div className="main"><div className="title">Total spent</div></div>
           <div className="trail num">{money(split.total, base)}</div>
         </div>
+      </div>
+
+      <h2 className="section-title">Trips</h2>
+      <div className="list">
+        <Link className="row" href="/trips">
+          <span className="avatar tint"><IconPlane /></span>
+          <div className="main"><div className="title">{monthName}</div><div className="subtitle">{year} · {money(tripYear.personal.total, base)}</div></div>
+          <div className="trail num">{money(split.trip, base)}</div>
+          <IconChevronRight className="chev" />
+        </Link>
       </div>
 
       <h2 className="section-title">Not spending</h2>

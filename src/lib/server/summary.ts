@@ -129,12 +129,13 @@ export async function givingPeriod(db: SupabaseClient, uid: string, start: strin
 export interface MonthSplit {
   personal: number; household: number; giving: number; trip: number; adhoc: number;   // spending
   work: number; investment: number; cardPayments: number;              // not your spending
-  total: number;                                                       // personal + household + giving + trip
+  total: number;                                                       // personal + household + giving + ad hoc (trips apart)
 }
 
 /**
- * One month split by allocation, so the Summary numbers add up. Spending =
- * personal (your share) + household (everyone in the household) + giving + trips + ad hoc.
+ * One month split by allocation, so the Summary numbers add up. Monthly spending =
+ * personal (your share) + household (everyone in the household) + giving + ad hoc.
+ * Trips are shown apart: one trip would swamp a month.
  * Work (claimable), investments and card payments are listed but not spending.
  */
 export async function monthSplit(db: SupabaseClient, uid: string, householdId: string | null, start: string, end: string): Promise<MonthSplit> {
@@ -156,6 +157,6 @@ export async function monthSplit(db: SupabaseClient, uid: string, householdId: s
     else if (r.allocation === "adhoc") s.adhoc += spendValue(r.kind, base);
     else if (r.allocation === "personal" || r.allocation === "shared") s.personal += myShare(r);
   }
-  s.total = s.personal + s.household + s.giving + s.trip + s.adhoc;
+  s.total = s.personal + s.household + s.giving + s.adhoc;
   return s;
 }
