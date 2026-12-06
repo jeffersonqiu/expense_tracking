@@ -106,7 +106,6 @@ export function TxnForm({
   const amountSigned = txn ? (txn.kind === "refund" ? -Number(txn.amount) : Number(txn.amount)) : 0;
   const showConv = txn && txn.base_currency && txn.currency !== txn.base_currency;
   const confidence = txn?.confidence != null ? Math.round(Number(txn.confidence) * 100) : null;
-  const openProjects = projects.filter((p) => p.status === "open");
   const catName = categories.find((c) => c.id === txn?.category_id)?.name;
   // A utility that arrived as Personal (nothing remembered yet) is suggested as a household bill.
   const utilityHint = !!txn && txn.status === "pending" && txn.allocation === "personal" && !txn.suggestion
@@ -192,13 +191,6 @@ export function TxnForm({
           )}
           {households.length === 1 && <input type="hidden" name="household_id" value={households[0]!.id} />}
           {households.length === 0 && <div className="irow"><span className="irow-label bad">No household yet</span></div>}
-          <div>
-            <label className="irow"><span className="irow-label">Project</span>
-              <span className="irow-value">{sel("project_id", txn?.project_id ?? "",
-                [{ value: "", label: "None" }, ...openProjects.map((p) => ({ value: p.id, label: p.name }))], <option value="__new">New project…</option>)}</span></label>
-            <label className="irow when-newproject"><span className="irow-label">Name</span>
-              <span className="irow-value"><input name="new_project_name" maxLength={80} aria-label="New project name" /></span></label>
-          </div>
         </div>
 
         <div className="when-trip-alloc">

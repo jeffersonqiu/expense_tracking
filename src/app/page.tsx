@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getContext, monthRange, shiftMonth } from "@/lib/server/context";
 import { householdMonth, monthSplit, personalMonth } from "@/lib/server/summary";
-import { money, sgtDate } from "@/lib/format";
+import { money, sgtDate, spendValue } from "@/lib/format";
 import { Shell, Header } from "./ui/Shell";
 import { MonthStepper, monthLabel } from "./ui/MonthStepper";
 import { IconAlert, IconBriefcase, IconChart, IconChevronRight, IconGear, IconHouse, IconInbox, IconHeart, IconPeople, IconPerson, IconPlane, IconWallet, IconWrench } from "./ui/Icons";
@@ -12,7 +12,7 @@ import { PlanList } from "./plan/PlanList";
 
 export default async function Summary({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const sp = await searchParams;
-  const { db, uid, profile, categories, households, trips, pendingCount } = await getContext();
+  const { db, uid, profile, categories, households, trips, adhocBuckets, pendingCount } = await getContext();
   const base = profile?.base_currency ?? "SGD";
   const { ym, start, end } = monthRange(sp.m);
   const prev = monthRange(shiftMonth(ym, -1));
@@ -36,6 +36,11 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const year = ym.slice(0, 4);
   const yearTrips = trips.filter((t) => t.start_date.startsWith(year));
   const tripYear = sumTotals([...(await tripTotals(db, yearTrips)).values()]);
+  // Ad hoc is tracked by year: everything from 1 Jan to the end of the month shown.
+  const adhocRows = await db.from("transactions").select("base_amount, kind").eq("user_id", uid).eq("status", "confirmed")
+    .eq("allocation", "adhoc").is("duplicate_of", null).gte("occurred_at", new Date(Date.UTC(Number(year), 0, 1, -8)).toISOString()).lt("occurred_at", end);
+  const adhocYear = (adhocRows.data ?? []).reduce((s, r) => s + spendValue(r.kind, r.base_amount == null ? null : Number(r.base_amount)), 0);
+  const adhocBudget = adhocBuckets.reduce((s, b) => s + (b.yearly_budget ?? 0), 0);
   const claimTotal = (claims.data ?? []).reduce((s, r) => s + Number(r.base_amount ?? 0), 0);
   const owedToMe = (shares.data ?? []).reduce((s, r) => {
     const tx = r.transactions as unknown as { fx_rate: number | null; status: string };
@@ -110,7 +115,6 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           ["Personal", split.personal, `/transactions?m=${ym}&alloc=personal`, IconPerson],
           ["Household", split.household, `/household?m=${ym}`, IconHouse],
           ["Giving", split.giving, `/giving?m=${ym}`, IconHeart],
-          ["Ad hoc", split.adhoc, `/adhoc?y=${ym.slice(0, 4)}`, IconWrench],
         ] as const).map(([label, v, href, Icon]) => (
           <Link className="row" href={href} key={label}>
             <span className="avatar tint"><Icon /></span>
@@ -125,14 +129,19 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
-      <h2 className="section-title">Trips</h2>
+      <h2 className="section-title">{year}</h2>
       <div className="list">
-        <Link className="row" href="/trips">
-          <span className="avatar tint"><IconPlane /></span>
-          <div className="main"><div className="title">{monthName}</div><div className="subtitle">{year} · {money(tripYear.personal.total, base)}</div></div>
-          <div className="trail num">{money(split.trip, base)}</div>
-          <IconChevronRight className="chev" />
-        </Link>
+        {([
+          ["Trips", tripYear.personal.total, null, split.trip, "/trips", IconPlane],
+          ["Ad hoc", adhocYear, adhocBudget, split.adhoc, `/adhoc?y=${year}`, IconWrench],
+        ] as const).map(([label, ytd, budget, month, href, Icon]) => (
+          <Link className="row" href={href} key={label}>
+            <span className="avatar tint"><Icon /></span>
+            <div className="main"><div className="title">{label}</div><div className="subtitle">{monthName} · {money(month, base)}</div></div>
+            <div className="trail num">{money(ytd, base)}{budget ? <span className="small faint num" style={{ marginLeft: 6 }}>of {money(budget, base)}</span> : null}</div>
+            <IconChevronRight className="chev" />
+          </Link>
+        ))}
       </div>
 
       <h2 className="section-title">Not spending</h2>

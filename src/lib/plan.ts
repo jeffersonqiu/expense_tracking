@@ -15,7 +15,7 @@ export interface PlanLine {
  * Sources:
  *   personal            personal spends not taken by a more specific line
  *   personal:cat:<id>   personal spends in a category
- *   household           any household spend; household:allowance | :bills | :project
+ *   household           any household spend; household:allowance | :bills
  *   giving              any giving; giving:parents | :regular | :adhoc
  *   trip                trip spends
  *   adhoc               any ad hoc; adhoc:<bucketId>
@@ -151,7 +151,6 @@ export function sourceOptions(categories: { id: string; name: string }[], bucket
     { value: "household", label: "Household · all" },
     { value: "household:allowance", label: "Household · Allowance" },
     { value: "household:bills", label: "Household · Bills" },
-    { value: "household:project", label: "Household · Projects" },
     { value: "giving", label: "Giving · all" },
     { value: "giving:parents", label: "Giving · Parents" },
     { value: "giving:regular", label: "Giving · Regular" },

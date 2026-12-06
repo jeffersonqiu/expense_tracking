@@ -171,8 +171,7 @@ export async function ingestEmail(
       allocation,
       claim_status: allocation === "work" ? "to_claim" : null,
       household_id: allocation === "household" ? householdId : null,
-      // A project needs a specific project; the AI only proposes the pot, so "project" lands as allowance + review.
-      household_pot: allocation === "household" ? householdPotFor(d.categoryName, false) : null,
+      household_pot: allocation === "household" ? householdPotFor(d.categoryName) : null,
       giving_kind: allocation === "giving" ? d.givingKind ?? "adhoc" : null,
       project_id: null,
       suggestion: d.suggestion,

@@ -18,7 +18,7 @@ const MAX_FACTS = 300;
 const EST_MAX_COST = 0.2; // skip if less budget than this is left
 
 const ALLOC = ["personal", "work", "trip", "household", "giving", "investment", "adhoc"];
-const POTS = ["allowance", "bills", "project", "parents", "regular", "adhoc"]; // household pots, or giving branches
+const POTS = ["allowance", "bills", "parents", "regular", "adhoc"]; // household pots, or giving branches
 const SUBJECTS = ["merchant", "brand", "person", "place", "trip", "pattern", "lesson"];
 
 export const SYSTEM = [

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getContext, monthRange, shiftMonth } from "@/lib/server/context";
-import { billsMonth, householdMonth, projectTotals } from "@/lib/server/summary";
+import { billsMonth, householdMonth } from "@/lib/server/summary";
 import { markReimbursed } from "../actions";
 import { money, sgtDate } from "@/lib/format";
 import { Shell, Header } from "../ui/Shell";
@@ -25,7 +25,7 @@ function Ring({ value, max }: { value: number; max: number }) {
 
 export default async function HouseholdPage({ searchParams }: { searchParams: Promise<{ m?: string; error?: string; ok?: string }> }) {
   const sp = await searchParams;
-  const { db, uid, households, projects, pendingCount } = await getContext();
+  const { db, uid, households, pendingCount } = await getContext();
   const hh = households[0];
   if (!hh) {
     return (
@@ -40,12 +40,10 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
     );
   }
   const { ym, start, end } = monthRange(sp.m);
-  const [month, bills, projTotals] = await Promise.all([
+  const [month, bills] = await Promise.all([
     householdMonth(db, hh.id, start, end),
     billsMonth(db, hh.id, start, end, monthRange(shiftMonth(ym, -3)).start),
-    projectTotals(db, hh.id),
   ]);
-  const openProjects = projects.filter((p) => p.household_id === hh.id && p.status === "open");
   const billDelta = bills.total - bills.lastMonthTotal;
   const [{ data: list }, { data: owed }, { data: members }] = await Promise.all([
     db.from("transactions").select("id, user_id, occurred_at, merchant, amount, currency, kind, reimbursed_at, household_pot")
@@ -98,25 +96,6 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <h2 className="section-title">Projects</h2>
-      <div className="list">
-        {openProjects.length === 0 && <div className="row empty">No open projects. Start one from a review card (Household → Project) or in Settings.</div>}
-        {openProjects.map((pr) => {
-          const spent = projTotals.get(pr.id) ?? 0;
-          const over = pr.budget != null && spent > pr.budget;
-          return (
-            <div className="row bars" key={pr.id} style={{ flexWrap: "wrap" }}>
-              <div className="main">
-                <div className="title">{pr.name}</div>
-                <div className="subtitle">{pr.budget != null ? (over ? <span className="bad">over budget by {money(spent - pr.budget, hh.currency)}</span> : `${money(pr.budget - spent, hh.currency)} left of ${money(pr.budget, hh.currency)}`) : "No budget set"}</div>
-              </div>
-              <div className="trail num" style={{ fontWeight: 600 }}>{money(spent, hh.currency)}</div>
-              {pr.budget != null && <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.min(100, (spent / Math.max(1, pr.budget)) * 100)}%`, background: over ? "var(--bad)" : undefined }} /></div>}
-            </div>
-          );
-        })}
-      </div>
-
       <h2 className="section-title">{isOwner ? "To reimburse" : "Owed to you"}{owedTotal > 0 && <span className="muted" style={{ fontWeight: 500 }}> · {money(owedTotal, hh.currency)}</span>}</h2>
       <form action={markReimbursed}>
         <div className="list">
@@ -126,7 +105,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
               {isOwner && <input type="checkbox" name="id" value={r.id} style={{ width: 20, height: 20, accentColor: "var(--tint)" }} />}
               <div className="main">
                 <div className="title">{r.merchant ?? "—"}</div>
-                <div className="subtitle">Paid by {name(r.user_id)} · {sgtDate(r.occurred_at)}{r.household_pot && r.household_pot !== "allowance" ? ` · ${r.household_pot === "bills" ? "Bill" : "Project"}` : ""}</div>
+                <div className="subtitle">Paid by {name(r.user_id)} · {sgtDate(r.occurred_at)}{r.household_pot === "bills" ? " · Bill" : ""}</div>
               </div>
               <div className="trail num">{money((r.kind === "refund" ? -1 : 1) * Number(r.base_amount ?? 0), hh.currency)}</div>
             </label>
@@ -150,7 +129,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                 <div className="title">{r.merchant ?? "—"}</div>
                 <div className="subtitle">
                   {name(r.user_id)} · {sgtDate(r.occurred_at)}
-                  {r.household_pot && r.household_pot !== "allowance" ? ` · ${r.household_pot === "bills" ? "Bill" : "Project"}` : ""}
+                  {r.household_pot === "bills" ? " · Bill" : ""}
                   {r.user_id !== hh.owner_id && (r.reimbursed_at ? " · reimbursed" : " · owed")}
                 </div>
               </div>

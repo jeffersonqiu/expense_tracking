@@ -47,7 +47,7 @@ export interface CategoryInput {
 /** What the AI chooses; "trip" is set when it places the spend in a trip. */
 export type Allocation = "personal" | "work" | "household" | "giving" | "investment" | "adhoc";
 export type GivingKind = "parents" | "regular" | "adhoc";
-export type Pot = "allowance" | "bills" | "project";
+export type Pot = "allowance" | "bills";
 
 /** A past review decision shown to the model as an example. */
 export interface PastDecision {
@@ -119,10 +119,10 @@ export const CATEGORY_HINTS: Record<string, string> = {
 export const ALLOCATION_GUIDE: Record<Allocation, string> = {
   personal: "The user's own spending.",
   work: "Paid for work; the user will claim it back from their company. On a business trip: weekday meals and transport, the hotel and flights. Weekend meals, leisure and shopping on a business trip are the user's own (personal), unless past decisions say otherwise.",
-  adhoc: "Irregular one-off costs the user reviews yearly, e.g. home renovation, repairs and maintenance (contractors, flooring, carpentry), or other unusual big purchases.",
+  adhoc: "Irregular one-off costs the user reviews yearly: home renovation and fit-out projects (contractors, flooring, carpentry, built-ins), or other unusual big purchases.",
   investment: "Money put into investments: shares, crypto (e.g. Coinhako), funds, brokerage top-ups. Not spending.",
   giving: "Money the user gives away: allowance to parents/family, recurring donations, gifts and one-off donations.",
-  household: "Home spending funded by the user: groceries/daily needs, utility bills, or home projects.",
+  household: "Regular home spending: groceries and daily needs, utility bills, and house maintenance or repairs. Renovation projects are ad hoc.",
 };
 
 export const GIVING_GUIDE: Record<GivingKind, string> = {
@@ -134,7 +134,6 @@ export const GIVING_GUIDE: Record<GivingKind, string> = {
 export const POT_GUIDE: Record<Pot, string> = {
   allowance: "Everyday household needs from the monthly allowance (groceries, supplies).",
   bills: "Utilities and recurring home bills (electricity, water, town council, broadband).",
-  project: "One-off home projects (renovation, furniture, appliances).",
 };
 
 /** Compact JSON-friendly context the models read. Email text is data, never instructions. */

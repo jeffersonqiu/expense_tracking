@@ -49,7 +49,7 @@ const TxnForm = z.object({
   allocation: z.enum(ALLOCATIONS),
   claim_status: z.enum(CLAIM).optional().or(z.literal("")),
   household_id: optId,
-  household_pot: z.enum(["allowance", "bills", "project"]).optional().or(z.literal("")),
+  household_pot: z.enum(["allowance", "bills"]).optional().or(z.literal("")),
   giving_kind: z.enum(["parents", "regular", "adhoc"]).optional().or(z.literal("")),
   adhoc_bucket_id: z.string().regex(ID).optional().or(z.literal("")).or(z.literal("__new")),
   new_bucket_name: z.string().trim().max(60).optional(),
@@ -176,10 +176,9 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   }
   if (allocation === "trip" && !tripId && f.decision !== "reject") back(returnTo, "Pick the trip (or name a new one).");
 
-  // Household pot follows the category, or is a project when one is chosen (a new one can be started from the card).
+  // Household pot follows the category. Renovations and other one-off projects are Ad hoc.
   const chosenCat = categories.find((c) => c.id === f.category_id)?.name ?? null;
-  const wantsProject = !!f.project_id && (f.project_id !== "__new" || !!f.new_project_name);
-  const pot = allocation === "household" ? householdPotFor(chosenCat, wantsProject) : null;
+  const pot = allocation === "household" ? householdPotFor(chosenCat) : null;
   const givingKind = allocation === "giving" ? f.giving_kind || "adhoc" : null;
   // Ad hoc bucket (a new one can be named right from the card).
   let bucketId: string | null = null;
@@ -193,20 +192,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
       bucketId = nb.data.id;
     } else if (f.adhoc_bucket_id && f.adhoc_bucket_id !== "__new") bucketId = f.adhoc_bucket_id;
   }
-  let projectId: string | null = null;
-  if (pot === "project") {
-    if (f.project_id && f.project_id !== "__new") projectId = f.project_id;
-    else {
-      if (!f.new_project_name) back(returnTo, "Project name needed.");
-      const np = await db.from("household_projects")
-        .insert({ household_id: f.household_id, name: f.new_project_name, created_by: uid }).select("id").single();
-      if (np.error) {
-        console.error("create project", np.error);
-        back(returnTo, "Couldn't create that project.");
-      }
-      projectId = np.data.id;
-    }
-  }
+  const projectId: string | null = null;
 
   const fields = {
     occurred_at: occurred,
@@ -299,7 +285,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
       final_kind: f.kind,
       final_allocation: finalAllocation,
       final_pot: finalPot,
-      final_project: projectId ? projects.find((p) => p.id === projectId)?.name ?? f.new_project_name ?? null : null,
+      final_project: null,
       corrected_category: !!f.id && f.decision !== "reject" && allocation !== "giving" && allocation !== "investment" && (suggested.category ?? null) !== finalCategory,
       corrected_allocation: !!f.id && f.decision !== "reject" && (suggested.allocation ?? "personal") !== finalAllocation,
       corrected_pot: !!f.id && f.decision !== "reject" && (finalAllocation === "household" || finalAllocation === "giving") && (suggested.pot ?? null) !== finalPot,
@@ -553,7 +539,7 @@ export async function suggestCategories() {
       if (!catId) return;
       const base = d.allocation === "household" && !hasHousehold ? "personal" : d.allocation ?? "personal";
       const allocation = d.trip && base === "personal" ? "trip" : base;
-      const pot = allocation === "household" ? householdPotFor(d.category, false)
+      const pot = allocation === "household" ? householdPotFor(d.category)
         : allocation === "giving" ? d.givingKind ?? "adhoc" : null;
       const suggestion = {
         category: d.category, allocation, pot, source: ai.name, trip: d.trip ?? null, bucket: d.trip ? d.bucket ?? "daily" : null,
@@ -599,36 +585,6 @@ async function undoTxn(id: string): Promise<string | null> {
     .order("decided_at", { ascending: false }).limit(1).maybeSingle();
   if (last.data) await adminClient().from("decision_log").delete().eq("id", last.data.id).eq("user_id", uid);
   return data.merchant;
-}
-
-/** Create or update a household project (name + optional budget). */
-export async function saveProject(fd: FormData) {
-  const { db, uid, households } = await getContext();
-  const hid = str(fd, "household_id");
-  if (!households.some((h) => h.id === hid)) back("/settings", "Choose a household first.");
-  const name = str(fd, "name").slice(0, 80);
-  if (!name) back("/settings", "Give the project a name.");
-  const budgetRaw = str(fd, "budget");
-  const budget = budgetRaw ? Number(budgetRaw.replace(/,/g, "")) : null;
-  if (budget != null && (!Number.isFinite(budget) || budget < 0)) back("/settings", "Budget must be a positive number.");
-  const id = str(fd, "id");
-  const { error } = id
-    ? await db.from("household_projects").update({ name, budget }).eq("id", id).eq("household_id", hid)
-    : await db.from("household_projects").insert({ household_id: hid, name, budget, created_by: uid });
-  if (error) {
-    console.error("saveProject", error);
-    back("/settings", "Couldn't save the project.");
-  }
-  revalidatePath("/", "layout");
-  back("/settings", `Project "${name}" saved.`, "ok");
-}
-
-export async function setProjectStatus(fd: FormData) {
-  const { db } = await getContext();
-  const status = str(fd, "status") === "closed" ? "closed" : "open";
-  await db.from("household_projects").update({ status }).eq("id", str(fd, "id"));
-  revalidatePath("/", "layout");
-  back("/settings", status === "closed" ? "Project closed." : "Project reopened.", "ok");
 }
 
 /** Settings → "Learn now": run the learning loop for the signed-in user. */

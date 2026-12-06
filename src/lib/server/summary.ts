@@ -96,16 +96,6 @@ function toSgtMonth(iso: string): string {
   return new Date(new Date(iso).getTime() + 8 * 3600e3).toISOString().slice(0, 7);
 }
 
-/** All-time spend per project (projects don't reset monthly). */
-export async function projectTotals(db: SupabaseClient, householdId: string) {
-  const { data } = await db.from("transactions")
-    .select("project_id, base_amount, kind")
-    .eq("household_id", householdId).eq("status", "confirmed").eq("household_pot", "project").not("project_id", "is", null);
-  const totals = new Map<string, number>();
-  for (const r of data ?? []) totals.set(r.project_id as string, (totals.get(r.project_id as string) ?? 0) + spendValue(r.kind, r.base_amount == null ? null : Number(r.base_amount)));
-  return totals;
-}
-
 export type GivingKindName = "parents" | "regular" | "adhoc";
 export interface GivingRow { id: string; occurred_at: string; merchant: string | null; amount: number | string; currency: string; base_amount: number | string | null; kind: string; giving_kind: GivingKindName }
 
@@ -129,13 +119,13 @@ export async function givingPeriod(db: SupabaseClient, uid: string, start: strin
 export interface MonthSplit {
   personal: number; household: number; giving: number; trip: number; adhoc: number;   // spending
   work: number; investment: number; cardPayments: number;              // not your spending
-  total: number;                                                       // personal + household + giving + ad hoc (trips apart)
+  total: number;                                                       // personal + household + giving (trips, ad hoc apart)
 }
 
 /**
  * One month split by allocation, so the Summary numbers add up. Monthly spending =
- * personal (your share) + household (everyone in the household) + giving + ad hoc.
- * Trips are shown apart: one trip would swamp a month.
+ * personal (your share) + household (everyone in the household) + giving.
+ * Trips and ad hoc are irregular and tracked by year, so they're shown apart.
  * Work (claimable), investments and card payments are listed but not spending.
  */
 export async function monthSplit(db: SupabaseClient, uid: string, householdId: string | null, start: string, end: string): Promise<MonthSplit> {
@@ -157,6 +147,6 @@ export async function monthSplit(db: SupabaseClient, uid: string, householdId: s
     else if (r.allocation === "adhoc") s.adhoc += spendValue(r.kind, base);
     else if (r.allocation === "personal" || r.allocation === "shared") s.personal += myShare(r);
   }
-  s.total = s.personal + s.household + s.giving + s.adhoc;
+  s.total = s.personal + s.household + s.giving;
   return s;
 }

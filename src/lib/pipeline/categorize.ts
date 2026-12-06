@@ -57,8 +57,7 @@ export function tripBucketFor(category: string | null | undefined): "daily" | "t
   return category === "Hotels" ? "hotels" : category === "Transport" ? "transport" : "daily";
 }
 
-/** A household spend's pot: a project when one is chosen, otherwise from the category. */
-export function householdPotFor(category: string | null | undefined, hasProject: boolean): "allowance" | "bills" | "project" {
-  if (hasProject) return "project";
+/** A household spend's pot follows its category. One-off projects are Ad hoc, not household. */
+export function householdPotFor(category: string | null | undefined): "allowance" | "bills" {
   return category === "Bills" || category === "Insurance" ? "bills" : "allowance";
 }

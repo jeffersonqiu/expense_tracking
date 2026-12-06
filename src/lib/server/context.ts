@@ -69,13 +69,6 @@ export function shiftMonth(ym: string, delta: number): string {
   return d.toISOString().slice(0, 7);
 }
 
-/** Which household pot a category usually belongs to. */
-export function defaultPot(categoryName: string | null | undefined, hasOpenProject: boolean): "allowance" | "bills" | "project" {
-  if (categoryName === "Bills" || categoryName === "Subscription" || categoryName === "Insurance") return "bills";
-  if (categoryName === "House" && hasOpenProject) return "project";
-  return "allowance";
-}
-
 /** Start of the year (Singapore time) for a "YYYY-MM" month, as ISO. */
 export function yearStart(ym: string): string {
   return new Date(Date.UTC(Number(ym.slice(0, 4)), 0, 1, -8)).toISOString();
