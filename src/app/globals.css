@@ -747,3 +747,8 @@ form:has(select[name="adhoc_bucket_id"] option[value="__new"]:checked) .irow.whe
 .review .actions .go .btn.skip-btn { flex: 0 0 auto; min-width: 64px; padding: 0 6px; flex-direction: column; gap: 0; font-size: 12px; font-weight: 500; color: var(--label-2); background: none; }
 .review .actions .go .btn.skip-btn svg { width: 22px; height: 22px; }
 .review .actions .go .btn.skip-btn:active { background: var(--fill); }
+
+/* Create a trip from a card */
+.newtrip-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 4px 16px 14px; }
+.newtrip-btn { min-height: 44px; padding: 0 20px; }
+.newtrip-error { color: var(--bad); font-size: 15px; }

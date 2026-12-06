@@ -100,6 +100,27 @@ export async function skipInline(id: string, skip: boolean): Promise<{ ok: boole
   return { ok: true };
 }
 
+/** Review: create a trip from the card before accepting the spend. */
+export async function createTripInline(input: { name: string; kind: string; start: string; end: string }):
+  Promise<{ ok: true; id: string; label: string } | { ok: false; error: string }> {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const name = (input.name ?? "").trim().slice(0, 80);
+  if (!name) return { ok: false, error: "Trip name needed." };
+  if (!day.test(input.start)) return { ok: false, error: "Start date needed." };
+  const end = day.test(input.end) ? input.end : null;
+  if (end && end < input.start) return { ok: false, error: "End is before start." };
+  const kind = input.kind === "business" ? "business" : "personal";
+  const { db, uid } = await getContext();
+  const { data, error } = await db.from("trips").insert({ user_id: uid, name, kind, start_date: input.start, end_date: end }).select("id").single();
+  if (error) {
+    console.error("createTripInline", error);
+    return { ok: false, error: error.code === "23505" ? "That trip already exists." : "Couldn't create the trip." };
+  }
+  revalidatePath("/trips");
+  const { tripDates } = await import("@/lib/server/trips");
+  return { ok: true, id: data.id, label: `${name} · ${tripDates({ start_date: input.start, end_date: end })}${kind === "business" ? " · Business" : ""}` };
+}
+
 export async function undoInline(id: string): Promise<{ ok: boolean; error?: string }> {
   try {
     await undoTxn(id);

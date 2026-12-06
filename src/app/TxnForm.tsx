@@ -1,5 +1,6 @@
 import { saveTransaction } from "./actions";
 import { DateRange } from "./ui/DateRange";
+import { NewTripButton } from "./ui/NewTripButton";
 import { CategoryPicker } from "./ui/CategoryPicker";
 import { AllocationPicker } from "./ui/AllocationPicker";
 import { isHouseholdUtility } from "@/lib/pipeline/categorize";
@@ -222,6 +223,7 @@ export function TxnForm({
             <label className="irow when-trip-only"><span className="irow-label">Type</span>
               <span className="irow-value">{sel("new_trip_kind", "personal", [{ value: "personal", label: "Personal" }, { value: "business", label: "Business" }])}</span></label>
             <div className="irow-block"><DateRange startName="new_trip_start" endName="new_trip_end" near={sgtDay(txn?.occurred_at)} /></div>
+            <NewTripButton />
           </div>
           <div className="when-trip">
             <label className="irow"><span className="irow-label">Spent on</span>
