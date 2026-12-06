@@ -77,6 +77,8 @@ export interface ProcessOutcome {
   drafts: Draft[];
 }
 
+const OWN_ON_WEEKENDS = new Set(["Food", "Groceries", "Entertainment", "Shopping", "Clothes"]);
+
 /** "Sat 12:29" in Singapore time: helps guess meals vs. other spends. */
 export function sgtWhen(iso: string): string {
   return new Intl.DateTimeFormat("en-SG", { timeZone: "Asia/Singapore", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
@@ -172,6 +174,14 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
         bucket: d.trip ? d.bucket ?? "daily" : null,
         ...(d.categoryRanks?.length ? { ranks: d.categoryRanks } : {}),
       };
+    }
+
+    // Weekend food, fun and shopping on a business trip are your own, unless the AI is sure
+    // (e.g. it learned you claim weekends).
+    const trip = (ctx.trips ?? []).find((x) => x.id === suggestion.trip);
+    if (suggestion.allocation === "work" && trip?.kind === "business" && /^(Sat|Sun)/.test(sgtWhen(t.occurredAt))
+      && OWN_ON_WEEKENDS.has(suggestion.category ?? "") && (suggestion.confidence.allocation ?? 0) < 0.9) {
+      suggestion = { ...suggestion, allocation: "personal", confidence: { ...suggestion.confidence, allocation: 0.6 } };
     }
 
     drafts.push({

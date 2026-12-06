@@ -114,7 +114,7 @@ export const CATEGORY_HINTS: Record<string, string> = {
 
 export const ALLOCATION_GUIDE: Record<Allocation, string> = {
   personal: "The user's own spending.",
-  work: "Paid for work; the user will claim it back from their company (also on work trips).",
+  work: "Paid for work; the user will claim it back from their company. On a business trip: weekday meals and transport, the hotel and flights. Weekend meals, leisure and shopping on a business trip are the user's own (personal), unless past decisions say otherwise.",
   adhoc: "Irregular one-off costs the user reviews yearly, e.g. home renovation, repairs and maintenance (contractors, flooring, carpentry), or other unusual big purchases.",
   investment: "Money put into investments: shares, crypto (e.g. Coinhako), funds, brokerage top-ups. Not spending.",
   giving: "Money the user gives away: allowance to parents/family, recurring donations, gifts and one-off donations.",

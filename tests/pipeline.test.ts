@@ -410,3 +410,22 @@ describe("trips", () => {
     expect(tripByDate(trips, "2026-11-05T05:00:00Z", "Food")).toBeNull();
   });
 });
+
+describe("business trip weekends", () => {
+  const trips = [{ id: "t1", name: "Jakarta", start: "2026-11-10", end: "2026-11-20", kind: "business" as const }];
+  const ai = (conf: number): Decider => ({
+    name: "fake",
+    extract: async () => ({ isTransaction: false, confidence: 0 }),
+    decide: async () => ({ category: "Food", categoryConfidence: 0.9, allocation: "work", allocationConfidence: conf, pot: null, potConfidence: 0, trip: "t1", tripConfidence: 0.9, bucket: "daily" }),
+  });
+  const ctx = (d: Decider): ProcessContext => ({ ai: d, knowledge: async () => ({ facts: [], examples: [] }), hasHousehold: true, categories: ["Food", "Other"], trips });
+
+  it("a Sunday meal is your own trip spend, not work", async () => {
+    const out = await processEmail(F.uobPaynowBusiness, ctx(ai(0.7)));
+    expect(out.drafts[0]).toMatchObject({ allocation: "trip", tripId: "t1" });
+  });
+  it("keeps work when the AI is sure (learned)", async () => {
+    const out = await processEmail(F.uobPaynowBusiness, ctx(ai(0.95)));
+    expect(out.drafts[0]).toMatchObject({ allocation: "work", tripId: "t1" });
+  });
+});
