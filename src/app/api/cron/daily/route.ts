@@ -6,7 +6,7 @@ import { fxRate, toBase } from "@/lib/server/fx";
 import { learnDue } from "@/lib/server/learn";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * Daily job (Vercel cron): keeps the free Supabase project active and fills in

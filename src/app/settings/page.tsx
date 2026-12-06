@@ -6,9 +6,11 @@ import { Shell, Header } from "../ui/Shell";
 import { IconChevronRight, IconMail } from "../ui/Icons";
 import { Flash } from "../Flash";
 import { CreateKey } from "./CreateKey";
+import { LearnButton } from "./LearnButton";
+import { learnFailure } from "@/lib/server/learn";
 
 export const metadata = { title: "Settings · Expenses" };
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const LATEST_SCRIPT = "1.1.0";
 
@@ -213,12 +215,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div className="main">
             <div className="title" style={{ fontWeight: 400 }}>{lastRun ? `Last learned ${sgtDateTime(lastRun.started_at)}` : "Hasn't learned yet"}</div>
             <div className="subtitle" style={{ whiteSpace: "normal" }}>
-              {lastRun?.error ? <span className="bad">Last run failed: {lastRun.error}</span>
+              {lastRun?.error ? <span className="bad">{learnFailure(lastRun.error)} <span className="faint">{lastRun.error.slice(0, 120)}</span></span>
                 : lastRun ? `${lastRun.summary ?? ""} · ${lastRun.decisions_seen} decisions, ${lastRun.corrections_seen} corrections`
-                : "Learns automatically once a week from your decisions, especially the ones you corrected."}
+                : "Weekly"}
             </div>
           </div>
-          <form action={learnNow} className="inline"><button className="btn">Learn now</button></form>
+          <form action={learnNow} className="inline"><LearnButton /></form>
         </div>
       </div>
 
