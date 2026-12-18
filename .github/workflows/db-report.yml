@@ -1,0 +1,26 @@
+name: Database report
+# Manual only. Prints counts (never rows) for a check, e.g. scripts/sql/dedupe_report.sql.
+on:
+  workflow_dispatch:
+    inputs:
+      report:
+        description: "File in scripts/sql/ (without .sql)"
+        required: true
+        default: dedupe_report
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: cqanchifncdswhgsuorf
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      REPORT: ${{ inputs.report }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run report
+        run: |
+          case "$REPORT" in *[!a-z0-9_]*|"") echo "bad report name"; exit 1;; esac
+          pooler=$(curl -sf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF/config/database/pooler")
+          host=$(echo "$pooler" | jq -r '.[0].db_host'); user=$(echo "$pooler" | jq -r '.[0].db_user')
+          psql "host=$host port=5432 dbname=postgres user=$user sslmode=require" -v ON_ERROR_STOP=1 -x -f "scripts/sql/$REPORT.sql"
