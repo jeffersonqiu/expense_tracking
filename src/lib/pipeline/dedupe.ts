@@ -43,8 +43,20 @@ const CONFIRMATION_WINDOW_MS = 7 * 86400e3;
 /** How far around a new spend to look for its other email. */
 export const LOOKUP_WINDOW_MS = CONFIRMATION_WINDOW_MS;
 
-// Words too common to tie a receipt to a card alert on their own.
-const GENERIC = new Set(["singapore", "store", "online", "payment", "order", "shop", "services", "service", "company", "trading", "group", "international", "global", "paynow", "transfer", "limited"]);
+// Words too common to tie a receipt to a card alert on their own: generic business words,
+// and places (two shops in one city share "milano"; keep in sync with migration 0036).
+export const GENERIC = new Set([
+  "singapore", "store", "online", "payment", "order", "shop", "services", "service", "company", "trading", "group",
+  "international", "global", "paynow", "transfer", "limited", "private", "enterprise", "enterprises", "holdings",
+  "restaurant", "ristorante", "trattoria", "pizzeria", "coffee", "bakery", "pharmacy", "pharmacie", "farmacia",
+  "supermarket", "supermercato", "market", "outlet", "branch", "express", "centre", "center", "central", "plaza", "airport", "station",
+  "milano", "milan", "firenze", "florence", "venezia", "venice", "napoli", "naples", "torino", "turin", "bologna", "verona", "italia", "italy",
+  "paris", "france", "london", "europe", "tokyo", "osaka", "kyoto", "japan", "seoul", "korea", "bangkok", "thailand", "phuket",
+  "jakarta", "indonesia", "surabaya", "bandung", "malaysia", "kuala", "lumpur", "penang", "johor", "dubai", "sydney", "melbourne",
+  "australia", "hongkong", "china", "shanghai", "beijing", "taipei", "taiwan", "vietnam", "hanoi", "manila",
+]);
+/** Same currency: amounts this close can be one spend (rounding, a fee). Different currencies can't be compared. */
+const LIKELY_AMOUNT_TOLERANCE = 0.05;
 
 /** Distinctive words of a merchant key ("sp spotminders" -> ["spotminders"]). */
 function words(key: string): string[] {
@@ -69,7 +81,8 @@ export function last4Of(paymentMethod: string | null | undefined): string | null
  *   or within 3 h when both show the same card, or within 7 days with the same amount
  *   (a shop's receipt for a bank transfer, sent days later);
  *   the same shop and amount within 10 min of an email of the same kind (sent twice).
- * - likely: receipt + rail, same shop name, within 48 h.
+ * - likely: receipt + rail, same shop name, within 48 h, and amounts that could be one spend:
+ *   different currencies (FX), or the same currency within 5%. A name alone is not enough.
  */
 export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): DedupeDecision {
   const t = new Date(c.occurredAt).getTime();
@@ -94,7 +107,9 @@ export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): Dedu
     || (sameMoney(x) && gap(x) <= CONFIRMATION_WINDOW_MS));
   if (byName) return { action: "merge", with: byName.id };
 
-  const likely = named.find((x) => gap(x) <= LIKELY_WINDOW_MS);
+  const closeMoney = (x: ExistingTxn) => x.currency !== c.currency
+    || Math.abs(x.amount - c.amount) <= LIKELY_AMOUNT_TOLERANCE * Math.max(x.amount, c.amount);
+  const likely = named.find((x) => gap(x) <= LIKELY_WINDOW_MS && closeMoney(x));
   if (likely) return { action: "likely", of: likely.id };
   return { action: "none" };
 }

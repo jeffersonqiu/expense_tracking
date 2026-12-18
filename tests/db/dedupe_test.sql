@@ -142,4 +142,30 @@ select (status = 'ignored' and reason = 'balance top-up') as ok from public.sour
 \if :ok \else \echo 'FAIL Wise top-up email not marked' \q \endif
 select count(*) = 6 as ok from public.transactions where id::text like 'd0000000-0000-0000-0000-00000000004%' \gset
 \if :ok \else \echo 'FAIL rows deleted' \q \endif
+-- 0035: the AI's row for Wise's jar top-up email, already typed as a transfer (seen live: "Wise", EUR, pending).
+insert into public.source_emails(id, user_id, gmail_message_id, from_address, subject, received_at, body_text, status, parser) values
+  ('e0000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-0000000000dd', 'wj2', 'Wise <noreply@wise.com>', '350.00 EUR added to Trip Pot', '2026-12-16T20:51:00Z', '| You added 350.00 EUR to Trip Pot. |', 'transaction', null);
+insert into public.transactions(id, user_id, source_email_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status) values
+  ('d0000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000047', 'wj2:0', '2026-12-16T20:51:00Z', 350.00, 'EUR', 500.15, 'transfer', 'Wise', 'Wise', 'wise', 'receipt', 'pending');
+\i supabase/migrations/0035_wise_topups_never_spend.sql
+select (status = 'rejected') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000047' \gset
+\if :ok \else \echo 'FAIL Wise jar top-up transfer row still in Review' \q \endif
+
+-- 0036: a shared city is not a shop, and amounts must fit one spend.
+insert into public.transactions(id, user_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, payment_method) values
+  ('d0000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-0000000000dd', 'm1', '2026-12-17T09:48:09Z', 40.00, 'EUR', 60.00, 'spend', 'Mcs Milano', 'Mcs Milano', 'mcs milano', 'rail', 'pending', 'Wise card'),
+  ('d0000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-0000000000dd', 'm2', '2026-12-17T11:15:04Z', 92.90, 'EUR', 139.35, 'spend', 'OVS Milano', 'OVS Milano', 'ovs milano', 'receipt', 'pending', null),
+  ('d0000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-0000000000dd', 'm3', '2026-12-17T12:00:00Z', 40.00, 'EUR', 60.00, 'spend', 'Calzature Uno Milano', 'Calzature Uno Milano', 'calzature uno milano', 'rail', 'pending', 'Wise card'),
+  ('d0000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-0000000000dd', 'm4', '2026-12-17T13:30:00Z', 41.00, 'EUR', 61.50, 'spend', 'CALZATURE UNO SRL', 'Calzature Uno', 'calzature uno srl', 'receipt', 'pending', null),
+  ('d0000000-0000-0000-0000-000000000055', '00000000-0000-0000-0000-0000000000dd', 'm5', '2026-12-17T14:30:00Z', 90.00, 'EUR', 135.00, 'spend', 'CALZATURE UNO SRL', 'Calzature Uno', 'calzature uno srl', 'receipt', 'pending', null);
+update public.transactions set likely_duplicate_of = 'd0000000-0000-0000-0000-000000000051' where id = 'd0000000-0000-0000-0000-000000000052';
+update public.transactions set likely_duplicate_of = 'd0000000-0000-0000-0000-000000000053' where id in ('d0000000-0000-0000-0000-000000000054', 'd0000000-0000-0000-0000-000000000055');
+\i supabase/migrations/0036_likely_needs_amount.sql
+\i supabase/migrations/0036_likely_needs_amount.sql
+select (likely_duplicate_of is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000052' \gset
+\if :ok \else \echo 'FAIL Milano flag kept' \q \endif
+select (likely_duplicate_of is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000055' \gset
+\if :ok \else \echo 'FAIL different-amount flag kept' \q \endif
+select (likely_duplicate_of = 'd0000000-0000-0000-0000-000000000053') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000054' \gset
+\if :ok \else \echo 'FAIL real possible duplicate cleared' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

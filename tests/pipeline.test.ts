@@ -521,9 +521,9 @@ describe("invoice, payment, receipt", () => {
     const paid = { id: "u", status: "confirmed" as const, occurredAt: pay.occurredAt, amount: pay.amount, currency: pay.currency, role: pay.role, merchantKey: merchantKey(pay.merchantRaw) };
     expect(findDuplicate({ occurredAt: rec.occurredAt, amount: rec.amount, currency: rec.currency, role: rec.role, merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
       .toEqual({ action: "merge", with: "u" });
-    // A different amount days later is a different payment.
+    // A different amount days later is a different payment, not even a likely one.
     expect(findDuplicate({ occurredAt: rec.occurredAt, amount: 1000, currency: "SGD", role: "receipt", merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
-      .toEqual({ action: "likely", of: "u" });
+      .toEqual({ action: "none" });
     expect(findDuplicate({ occurredAt: "2026-12-25T01:00:00Z", amount: rec.amount, currency: "SGD", role: "receipt", merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
       .toEqual({ action: "none" });
   });
@@ -548,5 +548,24 @@ describe("a receipt paid in parts", () => {
     expect(findSplit(r, [a, { ...b, last4: "9999" }])).toBeNull();
     expect(findSplit(r, [a, { ...b, occurredAt: "2026-12-16T14:00:00Z" }])).toBeNull();
     expect(findSplit(r, [a, { ...b, paired: true }])).toBeNull();
+  });
+});
+
+describe("possible duplicate needs more than a shared word", () => {
+  // Two shops in one city, 1.5 h apart, different amounts (seen in Milan, Dec).
+  const card = { id: "m", occurredAt: "2026-12-17T09:48:09Z", amount: 40, currency: "EUR", role: "rail" as const, merchantKey: merchantKey("Mcs Milano"), status: "pending" as const };
+  const other = { occurredAt: "2026-12-17T11:15:04Z", amount: 92.9, currency: "EUR", role: "receipt" as const, merchantKey: merchantKey("OVS Milano") };
+  it("a city name is not a shop name", () => {
+    expect(findDuplicate(other, [card])).toEqual({ action: "none" });
+    expect(findDuplicate({ ...other, occurredAt: "2026-12-17T10:00:00Z" }, [card])).toEqual({ action: "none" });
+  });
+  const shoes = { ...card, merchantKey: merchantKey("Calzature Uno Milano") };
+  const shoes2 = { ...other, merchantKey: merchantKey("CALZATURE UNO SRL") };
+  it("same shop, same currency, very different amounts: separate spends", () => {
+    expect(findDuplicate(shoes2, [shoes])).toEqual({ action: "none" });
+  });
+  it("same shop with close amounts or another currency is still flagged", () => {
+    expect(findDuplicate({ ...shoes2, amount: 41 }, [shoes])).toEqual({ action: "likely", of: "m" });
+    expect(findDuplicate({ ...shoes2, amount: 61.2, currency: "SGD" }, [shoes])).toEqual({ action: "likely", of: "m" });
   });
 });
