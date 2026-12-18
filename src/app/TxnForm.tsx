@@ -37,6 +37,7 @@ export interface TxnRow {
   classifier: string | null;
   counterparty_type: string | null;
   status: string;
+  likely_duplicate_of?: string | null;
   source_emails?: { subject: string; from_address: string; body_text: string } | null;
   shared_shares?: { person_name: string; amount: number | string; settled_at: string | null }[];
 }
@@ -89,8 +90,10 @@ const monoColor = (cat?: string | null) => (cat && CAT_COLORS[cat]) || "#8E8E93"
 
 /** One captured spend: review card, edit form, or manual entry. */
 export function TxnForm({
-  txn, categories, households, projects = [], trips = [], frequent = [], buckets = [], returnTo, mode,
+  txn, categories, households, projects = [], trips = [], frequent = [], buckets = [], returnTo, mode, twin,
 }: {
+  /** The spend this one is probably a second email of: "Nimbus Cloud Inc. · US$24.50 · 13 Dec". */
+  twin?: string | null;
   buckets?: AdhocBucket[];
   /** Your most-used category ids, most used first (fallback for quick picks). */
   frequent?: string[];
@@ -150,6 +153,13 @@ export function TxnForm({
             <div className="tx-pills">
               {KIND_LABEL[txn.kind] && <span className={`pill ${txn.kind === "refund" ? "good" : ""}`}>{KIND_LABEL[txn.kind]}</span>}
               {txn.needs_manual_amount && <span className="pill warn">Check amount</span>}
+            </div>
+          )}
+          {mode === "review" && twin && (
+            <div className="tx-dup">
+              <span className="pill warn">Possible duplicate</span>
+              <span className="tx-dup-of">{twin}</span>
+              <button className="btn" name="decision" value="merge" formNoValidate>Merge</button>
             </div>
           )}
         </header>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as F from "./fixtures/emails";
 import { runParsers } from "../src/lib/pipeline/parsers";
 import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
-import { findDuplicate } from "../src/lib/pipeline/dedupe";
+import { findDuplicate, last4Of } from "../src/lib/pipeline/dedupe";
 import { merchantKey, keywordCategory } from "../src/lib/pipeline/categorize";
 import { amountAppearsIn, compactBody, labelledAmount, parseAmountFor, parseSgtDate, senderName } from "../src/lib/pipeline/text";
 import type { Decider } from "../src/lib/ai/types";
@@ -102,25 +102,27 @@ describe("dedupe", () => {
   const receipt = { id: "r", occurredAt: "2026-11-15T03:59:00Z", amount: 13.5, currency: "SGD", role: "receipt" as const, merchantKey: "tada", status: "pending" as const };
   const rail = { occurredAt: "2026-11-15T03:59:00Z", amount: 13.5, currency: "SGD", role: "rail" as const, merchantKey: "tax lex huxx" };
 
-  it("rail after receipt is the duplicate", () => {
-    expect(findDuplicate(rail, [receipt])).toEqual({ action: "candidate_is_duplicate", of: "r" });
+  it("rail after receipt pairs with it", () => {
+    expect(findDuplicate(rail, [receipt])).toEqual({ action: "merge", with: "r" });
   });
-  it("receipt after a pending rail demotes the rail", () => {
-    expect(findDuplicate({ ...receipt, id: undefined }, [{ ...rail, id: "x", status: "pending" }])).toEqual({ action: "existing_is_duplicate", id: "x" });
+  it("receipt after a rail pairs with it", () => {
+    expect(findDuplicate({ ...receipt, id: undefined }, [{ ...rail, id: "x", status: "pending" }])).toEqual({ action: "merge", with: "x" });
   });
   it("different amount or far apart is not a duplicate", () => {
     expect(findDuplicate({ ...rail, amount: 13.6 }, [receipt])).toEqual({ action: "none" });
     expect(findDuplicate({ ...rail, occurredAt: "2026-11-15T09:00:00Z" }, [receipt])).toEqual({ action: "none" });
   });
-  it("receipt with a misread total still pairs with the card alert by shop name; the alert is kept", () => {
+  it("receipt with a misread total still pairs with the card alert by shop name", () => {
     const alert = { id: "a", occurredAt: "2026-12-02T15:29:00Z", amount: 170, currency: "SGD", role: "rail" as const, merchantKey: "sp spotminders", status: "pending" as const };
     const shop = { occurredAt: "2026-12-02T15:33:00Z", amount: 65.68, currency: "USD", role: "receipt" as const, merchantKey: "spotminders" };
-    expect(findDuplicate(shop, [alert])).toEqual({ action: "candidate_is_duplicate", of: "a" });
-    expect(findDuplicate({ ...alert, id: undefined }, [{ ...shop, id: "s", status: "pending" }])).toEqual({ action: "existing_is_duplicate", id: "s" });
+    expect(findDuplicate(shop, [alert])).toEqual({ action: "merge", with: "a" });
+    expect(findDuplicate({ ...alert, id: undefined }, [{ ...shop, id: "s", status: "pending" }])).toEqual({ action: "merge", with: "s" });
     // Already paired, a different shop, or hours apart: separate spends.
     expect(findDuplicate(shop, [{ ...alert, paired: true }])).toEqual({ action: "none" });
     expect(findDuplicate({ ...shop, merchantKey: "uniqlo" }, [alert])).toEqual({ action: "none" });
-    expect(findDuplicate({ ...shop, occurredAt: "2026-12-02T18:00:00Z" }, [alert])).toEqual({ action: "none" });
+    // Same shop hours apart: kept apart but flagged.
+    expect(findDuplicate({ ...shop, occurredAt: "2026-12-02T18:00:00Z" }, [alert])).toEqual({ action: "likely", of: "a" });
+    expect(findDuplicate({ ...shop, occurredAt: "2026-12-05T18:00:00Z" }, [alert])).toEqual({ action: "none" });
   });
 });
 
@@ -290,7 +292,7 @@ describe("wise", () => {
     expect(wise.role).toBe("receipt");
     const uob = { id: "u1", occurredAt: "2026-11-28T05:18:00Z", amount: 99.3, currency: "SGD", role: "rail" as const, merchantKey: "wise", status: "pending" as const };
     expect(findDuplicate({ occurredAt: wise.occurredAt, amount: wise.amount, currency: wise.currency, role: wise.role, merchantKey: "wise to yayasan contoh harapan" }, [uob]))
-      .toEqual({ action: "existing_is_duplicate", id: "u1" });
+      .toEqual({ action: "merge", with: "u1" });
   });
   it("status updates are ignored", () => {
     expect(runParsers(F.wisePaused).type).toBe("ignored");
@@ -323,7 +325,7 @@ describe("card bill payments", () => {
     expect(citi).toMatchObject({ kind: "card_payment", amount: 760.7, currency: "SGD", merchantRaw: "Citi Cash Back+ Card ••3333", role: "receipt" });
     const uob = txn(F.uobTransferToCiti);
     expect(findDuplicate({ ...citi, merchantKey: "citi" }, [{ id: "u", status: "confirmed", occurredAt: uob.occurredAt, amount: uob.amount, currency: uob.currency, role: uob.role, merchantKey: "citibank" }]))
-      .toEqual({ action: "candidate_is_duplicate", of: "u" });
+      .toEqual({ action: "merge", with: "u" });
   });
   it("Citi card charge abroad: amount, currency, merchant, time", () => {
     expect(txn(F.citiCharge)).toMatchObject({ kind: "spend", amount: 69000, currency: "IDR", merchantRaw: "SALAD BAR JAKARTA IDN", paymentMethod: "Citi PremierMiles Card ••5555", occurredAt: "2026-11-28T06:26:00.000Z" });
@@ -427,5 +429,72 @@ describe("business trip weekends", () => {
   it("keeps work when the AI is sure (learned)", async () => {
     const out = await processEmail(F.uobPaynowBusiness, ctx(ai(0.95)));
     expect(out.drafts[0]).toMatchObject({ allocation: "work", tripId: "t1" });
+  });
+});
+
+describe("card alert + receipt for one spend", () => {
+  const asExisting = (e: Parameters<typeof runParsers>[0], id: string) => {
+    const t = txn(e);
+    return { id, status: "pending" as const, occurredAt: t.occurredAt, amount: t.amount, currency: t.currency, role: t.role, merchantKey: merchantKey(t.merchantRaw), last4: last4Of(t.paymentMethod) };
+  };
+  const asNew = (e: Parameters<typeof runParsers>[0]) => {
+    const { id: _id, status: _s, ...c } = asExisting(e, "");
+    return c;
+  };
+
+  it("reads the HSBC alert: card, time, amount, shop", () => {
+    expect(txn(F.hsbcNimbus)).toMatchObject({ role: "rail", amount: 24.50, currency: "USD", merchantRaw: "NIMBUS", paymentMethod: "HSBC card ••1234", occurredAt: "2026-12-13T06:44:00.000Z" });
+    expect(txn(F.hsbcLink)).toMatchObject({ amount: 26.84, currency: "SGD", merchantRaw: "QUILLAI" });
+  });
+  it("reads a Stripe-hosted receipt from the merchant's own address", () => {
+    expect(txn(F.nimbusReceipt)).toMatchObject({ role: "receipt", amount: 24.50, currency: "USD", merchantRaw: "Nimbus Cloud Inc.", paymentMethod: "Card ••1234" });
+  });
+  it("reads a Link receipt at what the card was charged", () => {
+    expect(txn(F.linkReceipt)).toMatchObject({ role: "receipt", amount: 26.84, currency: "SGD", merchantRaw: "QuillAI, Inc", paymentMethod: "Card ••1234", description: "$20.00" });
+  });
+  it("Nimbus: the repeated alert and the receipt all fold into one", () => {
+    const a1 = asExisting(F.hsbcNimbus, "a1");
+    expect(findDuplicate(asNew(F.hsbcNimbusAgain), [a1])).toEqual({ action: "merge", with: "a1" });
+    expect(findDuplicate(asNew(F.nimbusReceipt), [a1])).toEqual({ action: "merge", with: "a1" });
+  });
+  it("QuillAI via Link pairs with the HSBC alert", () => {
+    expect(findDuplicate(asNew(F.linkReceipt), [asExisting(F.hsbcLink, "h")])).toEqual({ action: "merge", with: "h" });
+  });
+  it("FX: receipt in USD, alert in SGD, same shop and card within 3 h", () => {
+    const alert = { ...asExisting(F.hsbcLink, "h"), occurredAt: "2026-11-29T12:00:00Z" };
+    const receipt = { ...asNew(F.linkReceipt), amount: 20.00, currency: "USD" };
+    expect(findDuplicate(receipt, [alert])).toEqual({ action: "merge", with: "h" });
+    // Without card digits on one side, 2.5 h apart is only likely.
+    expect(findDuplicate({ ...receipt, last4: null }, [alert])).toEqual({ action: "likely", of: "h" });
+  });
+  it("never pairs two different cards", () => {
+    expect(findDuplicate({ ...asNew(F.nimbusReceipt), last4: "9999" }, [asExisting(F.hsbcNimbus, "a1")])).toEqual({ action: "none" });
+  });
+  it("card digits come only from card labels", () => {
+    expect(last4Of("HSBC card ••1234")).toBe("1234");
+    expect(last4Of("UOB card 1111")).toBe("1111");
+    expect(last4Of("Citi PremierMiles Card ••8630")).toBe("8630");
+    expect(last4Of("UOB PayNow a/c 1234")).toBeNull();
+    expect(last4Of("OCBC ••4444")).toBeNull();
+  });
+  it("an HSBC email the reader doesn't know, read by the AI, is the bank leg", async () => {
+    const ai: Decider = {
+      name: "fake",
+      extract: async () => ({ isTransaction: true, confidence: 0.9, amount: 12, currency: "EUR", merchant: "CAFE ROMA", kind: "spend" }),
+      decide: async () => ({ category: "Other", categoryConfidence: 0.5, allocation: "personal", allocationConfidence: 0.5, pot: null, potConfidence: 0 }),
+    };
+    const e = { ...F.hsbcNimbus, text: "Your HSBC card was charged EUR12.00 at CAFE ROMA." };
+    const out = await processEmail(e, { ai, knowledge: async () => ({ facts: [], examples: [] }), hasHousehold: false, categories: ["Other"], trips: [] });
+    expect(out.drafts[0]).toMatchObject({ role: "rail", amount: 12, currency: "EUR" });
+  });
+});
+
+describe("emails arriving in any order", () => {
+  it("receipt first: the second copy of the alert joins the merged receipt", () => {
+    const receipt = { id: "v", status: "pending" as const, occurredAt: "2026-12-13T06:45:45Z", amount: 24.50, currency: "USD", role: "receipt" as const, merchantKey: "nimbus inc", last4: "1234", paired: true };
+    const alert = { occurredAt: "2026-12-13T06:44:00Z", amount: 24.50, currency: "USD", role: "rail" as const, merchantKey: "nimbus", last4: "1234" };
+    expect(findDuplicate(alert, [receipt])).toEqual({ action: "merge", with: "v" });
+    // An hour later it is a new charge.
+    expect(findDuplicate({ ...alert, occurredAt: "2026-12-13T08:00:00Z" }, [receipt])).toEqual({ action: "none" });
   });
 });

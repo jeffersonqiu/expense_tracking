@@ -1,0 +1,74 @@
+\set ON_ERROR_STOP on
+-- Receipt + card alert cleanup (0032) on rows as the AI used to store them.
+insert into public.allowed_emails(email) values ('dd@example.com') on conflict do nothing;
+insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000dd', 'dd@example.com');
+insert into public.source_emails(id, user_id, gmail_message_id, from_address, received_at, body_text, status, parser) values
+  ('e0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000dd', 'h1', 'HSBC <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>', '2026-12-13T06:44:58Z', '| Card Number | XXXX-XXXX-XXXX-1234 | Transaction Amount | USD24.50 | Description | NIMBUS |', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000dd', 'h2', 'HSBC <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>', '2026-12-13T06:45:35Z', '| Card Number | XXXX-XXXX-XXXX-1234 | Transaction Amount | USD24.50 | Description | NIMBUS |', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000dd', 'v1', 'Nimbus Cloud Inc. <invoice+statements@nimbus.example>', '2026-12-13T06:45:45Z', 'Receipt from Nimbus Cloud Inc. $24.50 Paid on December 12, 2026 with - 1234 Amount paid $24.50 Powered by stripe', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000dd', 'h3', 'HSBC <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>', '2026-11-29T14:29:10Z', '| Card Number | XXXX-XXXX-XXXX-1234 | Transaction Amount | SGD26.84 | Description | LINK.COM* QUILLAI, |', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000dd', 'l1', 'Link <notifications@link.com>', '2026-11-29T14:29:17Z', 'QuillAI, Inc $20.00 Charged S$26.84 Payment method Visa •••• 1234', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-0000000000dd', 'h4', 'HSBC <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>', '2026-12-17T08:33:51Z', '| Card Number | XXXX-XXXX-XXXX-1234 | Transaction Amount | EUR12.00 | Description | CAFE ROMA |', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-0000000000dd', 'h5', 'HSBC <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>', '2026-12-10T02:00:00Z', '| Card Number | XXXX-XXXX-XXXX-1234 | Transaction Amount | SGD42.00 | Description | ACME SHOES |', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-0000000000dd', 's1', 'Acme Shoes <orders@acmeshoes.example>', '2026-12-09T08:00:00Z', 'Order total S$40.00', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-0000000000dd', 'h6', 'HSBC <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>', '2026-12-01T02:00:00Z', '| Card Number | XXXX-XXXX-XXXX-9999 | Transaction Amount | SGD30.00 | Description | CAFE |', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-0000000000dd', 's2', 'Cafe <r@cafe.example>', '2026-12-01T02:05:00Z', 'Paid on Dec 1, 2026 with - 1234 total $30.00', 'transaction', null);
+
+insert into public.transactions(id, user_id, source_email_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, duplicate_of, payment_method) values
+  ('d0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000001', 'h1:0', '2026-12-13T06:44:58Z', 24.50, 'USD', 33.20, 'spend', 'NIMBUS', 'Nimbus', 'nimbus', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000002', 'h2:0', '2026-12-13T06:45:35Z', 24.50, 'USD', 33.20, 'spend', 'NIMBUS', 'Nimbus', 'nimbus', 'receipt', 'rejected', 'd0000000-0000-0000-0000-000000000001', null),
+  ('d0000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000003', 'v1:0', '2026-12-13T06:45:45Z', 24.50, 'USD', 33.21, 'spend', 'Nimbus Cloud Inc.', 'Nimbus Cloud Inc.', 'nimbus inc', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000004', 'h3:0', '2026-11-29T14:29:10Z', 26.84, 'SGD', 26.84, 'spend', 'QuillAI', 'QuillAI', 'quillai', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000005', 'l1:0', '2026-11-29T14:29:17Z', 20.00, 'USD', 26.83, 'spend', 'QuillAI, Inc', 'QuillAI, Inc', 'quillai inc', 'receipt', 'confirmed', null, null),
+  ('d0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000006', 'h4:0', '2026-12-17T08:33:51Z', 20.00, 'EUR', 28.00, 'spend', 'CAFE ROMA', 'Cafe Roma', 'cafe roma', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000007', 'h5:0', '2026-12-10T02:00:00Z', 42.00, 'SGD', 42.00, 'spend', 'ACME SHOES', 'Acme Shoes', 'acme shoes', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000008', 's1:0', '2026-12-09T08:00:00Z', 40.00, 'SGD', 40.00, 'spend', 'Acme Shoes', 'Acme Shoes', 'acme shoes', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000009', 'h6:0', '2026-12-01T02:00:00Z', 30.00, 'SGD', 30.00, 'spend', 'CAFE', 'Cafe', 'cafe', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000010', 's2:0', '2026-12-01T02:05:00Z', 30.00, 'SGD', 30.00, 'spend', 'Cafe', 'Cafe', 'cafe', 'receipt', 'pending', null, null);
+
+\i supabase/migrations/0032_receipt_alert_merge.sql
+\i supabase/migrations/0032_receipt_alert_merge.sql
+
+\echo '--- after'
+select right(id::text, 2) id, source_role role, status, coalesce(right(duplicate_of::text, 2), '') dup, coalesce(right(likely_duplicate_of::text, 2), '') likely, merchant, amount, currency, base_amount, payment_method
+from public.transactions where user_id = '00000000-0000-0000-0000-0000000000dd' order by id;
+
+-- Nimbus: one live row, receipt's name, bank's amount and card; both alerts folded in.
+select count(*) = 1 as ok from public.transactions where user_id = '00000000-0000-0000-0000-0000000000dd' and merchant_key like 'nimbus%' and status <> 'rejected' \gset
+\if :ok \else \echo 'FAIL nimbus not one row' \q \endif
+select (merchant = 'Nimbus Cloud Inc.' and amount = 24.50 and currency = 'USD' and payment_method = 'HSBC card ••1234' and status = 'pending') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000003' \gset
+\if :ok \else \echo 'FAIL nimbus kept row' \q \endif
+select count(*) = 2 as ok from public.transactions where duplicate_of = 'd0000000-0000-0000-0000-000000000003' and status = 'rejected' \gset
+\if :ok \else \echo 'FAIL nimbus alerts not folded into the receipt' \q \endif
+-- QuillAI: the accepted receipt is kept and takes the bank's SGD amount.
+select (status = 'confirmed' and merchant = 'QuillAI, Inc' and amount = 26.84 and currency = 'SGD' and base_amount = 26.84) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000005' \gset
+\if :ok \else \echo 'FAIL quillai kept row' \q \endif
+select (status = 'rejected' and duplicate_of = 'd0000000-0000-0000-0000-000000000005') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000004' \gset
+\if :ok \else \echo 'FAIL quillai alert not folded in' \q \endif
+-- Lone alert: relabelled, untouched otherwise.
+select (source_role = 'rail' and status = 'pending' and duplicate_of is null and likely_duplicate_of is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000006' \gset
+\if :ok \else \echo 'FAIL lone alert changed' \q \endif
+-- Same shop 18 h apart, different amounts: both kept, the alert flagged.
+select (status = 'pending' and likely_duplicate_of = 'd0000000-0000-0000-0000-000000000008') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000007' \gset
+\if :ok \else \echo 'FAIL likely duplicate not flagged' \q \endif
+-- Different cards: never merged.
+select count(*) = 2 as ok from public.transactions where id in ('d0000000-0000-0000-0000-000000000009', 'd0000000-0000-0000-0000-000000000010') and status = 'pending' and duplicate_of is null \gset
+\if :ok \else \echo 'FAIL different cards merged' \q \endif
+
+-- One-tap merge as the signed-in user (RLS): the flagged alert folds into the receipt.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000dd', false);
+select public.merge_duplicate('d0000000-0000-0000-0000-000000000007', 'd0000000-0000-0000-0000-000000000008') = 'd0000000-0000-0000-0000-000000000008' as ok \gset
+\if :ok \else \echo 'FAIL merge as user' \q \endif
+reset role;
+select (amount = 42.00 and merchant = 'Acme Shoes' and payment_method = 'HSBC card ••1234') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000008' \gset
+\if :ok \else \echo 'FAIL merged row takes the bank amount' \q \endif
+-- Another user cannot merge my rows.
+insert into public.allowed_emails(email) values ('other@example.com') on conflict do nothing;
+insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000ee', 'other@example.com');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee', false);
+select public.merge_duplicate('d0000000-0000-0000-0000-000000000009', 'd0000000-0000-0000-0000-000000000010') is null as ok \gset
+\if :ok \else \echo 'FAIL cross-user merge' \q \endif
+reset role;
+\echo 'DEDUPE DB TESTS PASSED'

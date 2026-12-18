@@ -9,7 +9,7 @@ import { TxnForm, type TxnRow } from "../TxnForm";
 import { Flash } from "../Flash";
 import { suggestCategories } from "../actions";
 import { ReviewQueue } from "./ReviewQueue";
-import { money } from "@/lib/format";
+import { money, sgtDate } from "@/lib/format";
 
 export const maxDuration = 60;
 
@@ -30,6 +30,19 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     .eq("user_id", uid).eq("status", "pending").is("duplicate_of", null)
     .order("review_skipped_at", { ascending: true, nullsFirst: true }).order("occurred_at", { ascending: true }).limit(20);
   const rows = (data ?? []) as TxnRow[];
+  // Possible duplicates, shown on both cards of the pair.
+  const twinOf = new Map<string, string>();
+  for (const r of rows) if (r.likely_duplicate_of) twinOf.set(r.id, r.likely_duplicate_of);
+  const back = rows.length
+    ? (await db.from("transactions").select("id, likely_duplicate_of").eq("user_id", uid).eq("status", "pending").is("duplicate_of", null)
+        .in("likely_duplicate_of", rows.map((r) => r.id))).data ?? []
+    : [];
+  for (const b of back) if (!twinOf.has(b.likely_duplicate_of as string)) twinOf.set(b.likely_duplicate_of as string, b.id as string);
+  const twinIds = [...new Set(twinOf.values())];
+  const twins = twinIds.length
+    ? new Map(((await db.from("transactions").select("id, merchant, merchant_raw, amount, currency, occurred_at").eq("user_id", uid).in("id", twinIds)).data ?? [])
+        .map((t) => [t.id as string, `${t.merchant ?? t.merchant_raw ?? "Spend"} · ${money(t.amount, t.currency)} · ${sgtDate(t.occurred_at)}`]))
+    : new Map<string, string>();
   const doneRow = flash.done && /^[0-9a-f-]{36}$/i.test(flash.done)
     ? (await db.from("transactions").select("id, merchant, status").eq("id", flash.done).eq("user_id", uid).maybeSingle()).data
     : null;
@@ -63,7 +76,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           skipped: !!(t as TxnRow & { review_skipped_at?: string | null }).review_skipped_at,
           merchant: t.merchant ?? t.merchant_raw ?? "Spend",
           amount: money(t.amount, t.currency),
-          node: <TxnForm txn={t} categories={categories} households={households} projects={projects} trips={trips} buckets={adhocBuckets} frequent={frequent} returnTo="/review" mode="review" />,
+          node: <TxnForm txn={t} twin={twinOf.has(t.id) ? twins.get(twinOf.get(t.id)!) : null} categories={categories} households={households} projects={projects} trips={trips} buckets={adhocBuckets} frequent={frequent} returnTo="/review" mode="review" />,
         }))}
       />
     </Shell>

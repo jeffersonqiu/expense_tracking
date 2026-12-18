@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { reviewInline, skipInline, undoInline } from "../actions";
+import { mergeInline, reviewInline, skipInline, undoInline } from "../actions";
 import { SwipeCard } from "./SwipeCard";
 
 export interface QueueItem { id: string; merchant: string; amount: string; skipped?: boolean; node: ReactNode }
-export interface RecentItem { id: string; merchant: string; amount: string; status: "confirmed" | "rejected" }
+export interface RecentItem { id: string; merchant: string; amount: string; status: "confirmed" | "rejected" | "merged" }
 interface ToastState { key: number; text: string; undoId?: string; skip?: boolean; error?: boolean }
 
 const UndoIcon = () => (
@@ -61,6 +61,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
     const id = String(fd.get("id") ?? "");
     const item = items.find((i) => i.id === id);
     if (!id || !item) return;
+    if (btn.value === "merge") return merge(item);
     const status: RecentItem["status"] = btn.value === "reject" ? "rejected" : "confirmed";
 
     setShown(id, false);
@@ -76,6 +77,33 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
       setGen((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }));
       setHistory((h) => h.filter((x) => x.id !== id));
       setToast({ key: Date.now(), text: r.error, error: true });
+    }).catch(reloadApp);
+    inFlight.current.set(id, p);
+  }
+
+  function merge(item: QueueItem) {
+    const id = item.id;
+    setShown(id, false);
+    setToast({ key: Date.now(), text: `Merged · ${item.merchant}` });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    const p = mergeInline(id).then((r) => {
+      if (!r.ok) {
+        setShown(id, true);
+        setGen((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }));
+        setToast({ key: Date.now(), text: r.error, error: true });
+        return;
+      }
+      if (r.kept === id) {
+        // This card is the one kept: it comes back as the single spend.
+        setShown(id, true);
+        setGen((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }));
+        router.refresh();
+        return;
+      }
+      setDecided((n) => n + 1);
+      setHistory((h) => [{ id, merchant: item.merchant, amount: item.amount, status: "merged" as const }, ...h.filter((x) => x.id !== id)].slice(0, 10));
+      setToast({ key: Date.now(), text: `Merged · ${item.merchant}`, undoId: id });
+      refreshSoon();
     }).catch(reloadApp);
     inFlight.current.set(id, p);
   }
@@ -176,7 +204,7 @@ export function ReviewQueue({ items, recent, empty, total, action }: {
                   <div className="main">
                     <div className="title">{r.merchant}</div>
                     <div className="subtitle">
-                      <span className={r.status === "confirmed" ? "good" : "bad"}>{r.status === "confirmed" ? "Accepted" : "Rejected"}</span> · {r.amount}
+                      <span className={r.status === "confirmed" ? "good" : "bad"}>{r.status === "confirmed" ? "Accepted" : r.status === "merged" ? "Merged" : "Rejected"}</span> · {r.amount}
                     </div>
                   </div>
                   <button type="button" className="btn" onClick={() => undo(r.id)}>Undo</button>

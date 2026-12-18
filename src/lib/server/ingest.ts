@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IncomingEmail } from "../pipeline/types";
 import { processEmail, type ProcessOutcome } from "../pipeline/process";
 import { householdPotFor, tripBucketFor } from "../pipeline/categorize";
-import { capturedAlready, findDuplicate, type ExistingTxn } from "../pipeline/dedupe";
+import { capturedAlready, findDuplicate, last4Of, LIKELY_WINDOW_MS, type ExistingTxn } from "../pipeline/dedupe";
 import { OpenRouterHaiku } from "../ai/openrouter";
 import { GuardedDecider } from "../ai/budget";
 import { JevDecider } from "../ai/jev";
@@ -45,6 +45,32 @@ export async function makeDecider(db: SupabaseClient, userId: string): Promise<D
   const inner = process.env.AI_DECIDER === "haiku" ? haiku : new JevDecider(key, sink, haiku);
   holder.current = new GuardedDecider(inner, spent, cap, true);
   return holder.current;
+}
+
+/** Card digits, for spends only (a card payment's digits are the card being paid). */
+export function cardDigits(kind: string, paymentMethod: string | null | undefined): string | null {
+  return kind === "spend" || kind === "refund" || kind === "hold" ? last4Of(paymentMethod) : null;
+}
+
+/** Rows that a new spend at `at` could be a second email of. */
+export async function dedupeCandidates(db: SupabaseClient, userId: string, at: string, excludeId?: string): Promise<ExistingTxn[]> {
+  const t = new Date(at).getTime();
+  const near = await db.from("transactions")
+    .select("id, occurred_at, amount, currency, source_role, merchant_key, status, kind, payment_method")
+    .eq("user_id", userId).is("duplicate_of", null).neq("status", "rejected").in("source_role", ["receipt", "rail"])
+    .gte("occurred_at", new Date(t - LIKELY_WINDOW_MS).toISOString()).lte("occurred_at", new Date(t + LIKELY_WINDOW_MS).toISOString());
+  if (near.error) throw near.error;
+  const rows = (near.data ?? []).filter((r) => r.id !== excludeId);
+  // Paired = already has its counterpart of the other kind (receipt <-> alert) folded in.
+  const dups = rows.length
+    ? await db.from("transactions").select("duplicate_of, source_role").eq("user_id", userId).in("duplicate_of", rows.map((r) => r.id))
+    : { data: [] as { duplicate_of: string; source_role: string }[] };
+  const roleOf = new Map(rows.map((r) => [r.id as string, r.source_role as string]));
+  const paired = new Set((dups.data ?? []).filter((x) => roleOf.get(x.duplicate_of) !== x.source_role).map((x) => x.duplicate_of as string));
+  return rows.map((r) => ({
+    id: r.id, occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency, role: r.source_role,
+    merchantKey: r.merchant_key ?? "", status: r.status, paired: paired.has(r.id), last4: cardDigits(r.kind, r.payment_method),
+  }));
 }
 
 export interface IngestResult {
@@ -125,28 +151,16 @@ export async function ingestEmail(
       const rows = (seen.data ?? []).map((r) => ({ occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency, merchantKey: r.merchant_key ?? "" }));
       if (capturedAlready(d, rows)) continue;
     }
-    const windowStart = new Date(t - 3 * 3600e3).toISOString();
-    const windowEnd = new Date(t + 3 * 3600e3).toISOString();
-    const near = await db.from("transactions")
-      .select("id, occurred_at, amount, currency, source_role, merchant_key, status")
-      .eq("user_id", userId).is("duplicate_of", null)
-      .gte("occurred_at", windowStart).lte("occurred_at", windowEnd);
-    const nearRows = (near.data ?? []).filter((r) => r.source_role !== "manual");
-    const pairedRows = nearRows.length
-      ? await db.from("transactions").select("duplicate_of").eq("user_id", userId).in("duplicate_of", nearRows.map((r) => r.id))
-      : { data: [] };
-    const paired = new Set((pairedRows.data ?? []).map((r) => r.duplicate_of as string));
-    const candidates: ExistingTxn[] = nearRows.map((r) => ({
-      id: r.id, occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency,
-      role: r.source_role, merchantKey: r.merchant_key ?? "", status: r.status, paired: paired.has(r.id),
-    }));
-    const dup = findDuplicate({ occurredAt: d.occurredAt, amount: d.amount, currency: d.currency, role: d.role, merchantKey: d.merchantKey }, candidates);
+    const candidates = await dedupeCandidates(db, userId, d.occurredAt);
+    const dup = findDuplicate({
+      occurredAt: d.occurredAt, amount: d.amount, currency: d.currency, role: d.role, merchantKey: d.merchantKey,
+      last4: cardDigits(d.kind, d.paymentMethod),
+    }, candidates);
 
     const rate = await fxRate(db, d.currency, base, d.occurredAt);
     let allocation = d.allocation ?? "personal";
     if (allocation === "household" && !householdId) allocation = "personal";
     if (allocation === "shared" || (allocation === "trip" && !d.tripId)) allocation = "personal";
-    const isDup = dup.action === "candidate_is_duplicate";
     const row = {
       user_id: userId,
       source_email_id: src.data.id,
@@ -166,8 +180,8 @@ export async function ingestEmail(
       source_role: d.role,
       category_id: d.categoryName ? catByName.get(d.categoryName) ?? null : null,
       description: d.description ?? null,
-      status: isDup ? "rejected" : d.kind === "card_payment" ? "confirmed" : "pending",
-      duplicate_of: isDup ? dup.of : null,
+      status: d.kind === "card_payment" ? "confirmed" : "pending",
+      likely_duplicate_of: dup.action === "likely" ? dup.of : null,
       allocation,
       claim_status: allocation === "work" ? "to_claim" : null,
       household_id: allocation === "household" ? householdId : null,
@@ -184,21 +198,15 @@ export async function ingestEmail(
     const ins = await db.from("transactions").upsert(row, { onConflict: "user_id,client_ref", ignoreDuplicates: true }).select("id").maybeSingle();
     if (ins.error) throw ins.error;
 
-    if (dup.action === "existing_is_duplicate" && ins.data) {
-      // The new receipt replaces an earlier pending bank alert; carry its payment method over.
-      const rail = await db.from("transactions").select("payment_method").eq("id", dup.id).single();
-      await db.from("transactions").update({ status: "rejected", duplicate_of: ins.data.id }).eq("id", dup.id).eq("user_id", userId);
-      if (rail.data?.payment_method && !d.paymentMethod) {
-        await db.from("transactions").update({ payment_method: rail.data.payment_method }).eq("id", ins.data.id);
-      }
-    } else if (dup.action === "none" && ins.data) {
+    if (dup.action === "merge" && ins.data) {
+      // One spend: the receipt's merchant and the bank's amount stay on one row.
+      const m = await db.rpc("merge_duplicate", { a: ins.data.id, b: dup.with });
+      if (m.error) throw m.error;
+    } else if (ins.data) {
       // A Wise transfer and its bank top-up are one spend (even in different currencies).
       await mergeWiseLegs(db, userId, ins.data.id);
       // A final bill settles an earlier deposit hold from the same merchant.
       if (d.kind === "spend") await resolveHolds(db, userId);
-    } else if (dup.action === "candidate_is_duplicate" && d.role === "rail" && d.paymentMethod) {
-      // The bank alert says how the money actually moved; prefer it over the receipt's label.
-      await db.from("transactions").update({ payment_method: d.paymentMethod }).eq("id", dup.of).eq("user_id", userId);
     }
   }
 

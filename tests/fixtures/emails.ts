@@ -133,7 +133,7 @@ export const stripeIdr: IncomingEmail = {
   from: "Grok xAI <receipts+acct_1Pk@stripe.com>",
   subject: "Your Grok xAI receipt [#1349-9139]",
   date: "2026-11-11T14:40:56Z",
-  text: "Receipt from Grok xAI Receipt #1349-9139\nAmount paid\nRp294,500.00\n\nDate paid\nNovember 11, 2026 at 6:39:34 AM PST\n\nPayment method\n- 2998\n\nSummary\n\n- - Payment to Grok xAI : Rp294,500.00\n\n- Amount paid : Rp294,500.00\n",
+  text: "Receipt from Grok xAI Receipt #1349-9139\nAmount paid\nRp294,500.00\n\nDate paid\nNovember 11, 2026 at 6:39:34 AM PST\n\nPayment method\n- 1234\n\nSummary\n\n- - Payment to Grok xAI : Rp294,500.00\n\n- Amount paid : Rp294,500.00\n",
 };
 
 export const simbaBill: IncomingEmail = {
@@ -278,4 +278,22 @@ export const citiHotelHold: IncomingEmail = {
 export const uobHoldReleased: IncomingEmail = {
   ...base, messageId: "uobrev", from: "unialerts@uobgroup.com", subject: "Your transaction has been reversed", date: "2026-11-16T14:47:23Z",
   text: "A transaction of 2480000.00 IDR made with your UOB card ending 1111 on 16 Nov 26, 10:47PM at Grab* A-XXXX has been reversed.\nUOB EMAIL DISCLAIMER: Any person receiving this email.",
+};
+
+// Card alert + merchant receipt for one spend (shapes as received; card digits and numbers changed).
+const hsbcAlert = (date: string, time: string, amount: string, desc: string) =>
+  `| |\n| Dear Customer Please note there was a transaction made on your HSBC credit card. |\n\n| |\n| Card Number | XXXX-XXXX-XXXX-1234 |\n| Transaction Date | ${date} |\n| Transaction Time | ${time} |\n| Transaction Amount | ${amount} |\n| Description | ${desc} |\n\n| You can also log on to the HSBC Singapore app to view your recent transactions. |\n\n------------------------------\n\n* This e-mail is confidential. It may also be legally privileged. *`;
+export const hsbcNimbus: IncomingEmail = {
+  ...base, messageId: "hsbc1", from: "HSBC Singapore <HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk>", subject: "Transaction Alerts  (Credit Card)",
+  date: "2026-12-13T06:44:58Z", text: hsbcAlert("13/DEC/2026", "14:44:57", "USD24.50", "NIMBUS"),
+};
+export const hsbcNimbusAgain: IncomingEmail = { ...hsbcNimbus, messageId: "hsbc2", date: "2026-12-13T06:45:35Z", text: hsbcAlert("13/DEC/2026", "14:45:34", "USD24.50", "NIMBUS") };
+export const hsbcLink: IncomingEmail = { ...hsbcNimbus, messageId: "hsbc3", date: "2026-11-29T14:29:10Z", text: hsbcAlert("29/NOV/2026", "22:29:06", "SGD26.84", "LINK.COM* QUILLAI,") };
+export const nimbusReceipt: IncomingEmail = {
+  ...base, messageId: "nimbus1", from: "Nimbus Cloud Inc. <invoice+statements@nimbus.example>", subject: "Your receipt from Nimbus Cloud Inc. #1111-2222-3333", date: "2026-12-13T06:45:45Z",
+  text: "Nimbus Cloud Inc. (https://nimbus.example)\n\nNimbus Cloud Inc.\n\nReceipt from Nimbus Cloud Inc. $24.50 Paid on December 12, 2026 with - 1234 (invoice illustration [https://stripe-images.s3.amazonaws.com/emails/invoices_invoice_illustration.png])\n\nReceipt #1111-2222-3333 Payment Processing Fee Qty 1 $0.30 AI credit Qty 10 $10.00 $1.00 each Subtotal $22.48 Total excluding tax $22.48 Standard - SINGAPORE (9%) $2.02 Total $24.50 Amount paid $24.50 Download receipt (https://dashboard.stripe.com/receipts/x) Download invoice (https://pay.stripe.com/invoice/x)\n\nQuestions? Visit our support site (https://nimbus.example/support) or contact us at support@nimbus.example (support@nimbus.example).\n\nPowered by stripe logo (https://stripe.com)",
+};
+export const linkReceipt: IncomingEmail = {
+  ...base, messageId: "link1", from: "Link <notifications@link.com>", subject: "Your QuillAI, Inc receipt", date: "2026-11-29T14:29:17Z",
+  text: "QuillAI, Inc\n$20.00\nCharged S$26.84 using 1 USD = 1.3420 SGD\nView purchase : https://app.link.com/view?x\n\nYou’ll see a charge from LINK.COM* QUILLAI, on your statement.\nDate\n\nNovember 29, 2026\n\nPayment method\n\nVisa •••• 1234\n\nReceipt number\n\n1111-2222 (Download) (https://dashboard.stripe.com/receipts/x)\n\nSold through Link",
 };

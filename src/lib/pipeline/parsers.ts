@@ -303,27 +303,30 @@ export const shopee: Parser = {
 };
 
 // ---------------------------------------------------------------------------
-// Stripe receipts (receipts+acct_...@stripe.com) – any merchant using Stripe
+// Stripe receipts: from stripe.com, or a merchant's own address with a Stripe-hosted
+// receipt ("Receipt from Nimbus Cloud Inc. $24.50 Paid on ... with - 1234 ... Powered by stripe").
 // ---------------------------------------------------------------------------
+const STRIPE_HOSTED = (t: string) => /Receipt from .+ Amount paid/.test(t) && /Powered by stripe|dashboard\.stripe\.com\/receipts/i.test(t);
 export const stripe: Parser = {
   id: "stripe",
-  matches: (e) => fromDomain(e.from, "stripe.com"),
+  matches: (e) => fromDomain(e.from, "stripe.com") || (!fromDomain(e.from, "link.com") && STRIPE_HOSTED(flatten(e.text))),
   parse(e) {
     const t = flatten(e.text);
-    const merchant = /Receipt from (.+?) (?:Receipt )?#/.exec(t)?.[1] ?? /Your (.+?) receipt/.exec(e.subject)?.[1];
+    const merchant = /Receipt from (.+?) [^\d\s]{0,3}\s?[\d,]+\.\d{2} Paid on/.exec(t)?.[1] ?? /Receipt from (.+?) (?:Receipt )?#/.exec(t)?.[1]
+      ?? /Your receipt from (.+?) #/i.exec(e.subject)?.[1] ?? /Your (.+?) receipt/.exec(e.subject)?.[1];
     const m = /Amount paid ([^\d\s]{1,3}|[A-Z]{3}\s)?\s?([\d,]+\.\d{2})/.exec(t);
     if (!m || !merchant) return { type: "unknown" };
     const mo = money(m[1] ? currencyFromSymbol(m[1]) : "USD", m[2]);
     if (!mo) return ignore("stripe", "unknown currency");
-    if (/refund/i.test(e.subject)) {
-      return ok("stripe", [{ ...mo, occurredAt: e.date, kind: "refund", merchantRaw: merchant.trim(), counterpartyType: "business", role: "receipt" }]);
-    }
+    const last4 = /Paid on .{0,40}? with (?:[A-Za-z ]+)?- (\d{4})\b/.exec(t)?.[1] ?? /(?:Visa|Mastercard|Amex|Card)\s*[•*]{2,4}\s?(\d{4})\b/i.exec(t)?.[1];
+    const paymentMethod = last4 ? `Card ••${last4}` : undefined;
     return ok("stripe", [{
       ...mo,
       occurredAt: e.date,
-      kind: "spend",
+      kind: /refund/i.test(e.subject) ? "refund" : "spend",
       merchantRaw: merchant.trim(),
       counterpartyType: "business",
+      paymentMethod,
       role: "receipt",
     }]);
   },
@@ -484,16 +487,68 @@ export const citi: Parser = {
 };
 
 // ---------------------------------------------------------------------------
+// HSBC card alerts (HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk), a table:
+//   "Card Number | XXXX-XXXX-XXXX-1234 | Transaction Date | 13/DEC/2026 | Transaction Time | 14:44:57 |
+//    Transaction Amount | USD24.50 | Description | NIMBUS |"
+// ---------------------------------------------------------------------------
+export const hsbc: Parser = {
+  id: "hsbc",
+  matches: (e) => ["hsbc.com.hk", "hsbc.com.sg", "hsbc.com"].some((d) => fromDomain(e.from, d)),
+  parse(e) {
+    const t = flatten(compactBody(e.text));
+    const amt = /Transaction Amount\s*\|?\s*([A-Z]{3})\s?([\d,]+(?:\.\d{1,2})?)/i.exec(t);
+    // "LINK.COM* QUILLAI," -> "QUILLAI": the shop, not the wallet it was paid through.
+    const what = /Description\s*\|\s*(.+?)\s*\|/i.exec(t)?.[1]?.replace(/[,\s]+$/, "").replace(/^(LINK\.COM|PAYPAL|GOOGLE|APPLE\.COM\/BILL)\s*\*\s*(?=\S)/i, "");
+    if (!amt || !what || !/transaction made on your HSBC credit card/i.test(t)) return { type: "unknown" };
+    const mo = money(amt[1], amt[2]);
+    if (!mo) return ignore("hsbc", "unreadable amount");
+    const last4 = /Card Number\s*\|?\s*X{4}-X{4}-X{4}-(\d{4})/i.exec(t)?.[1];
+    const date = /Transaction Date\s*\|?\s*(\d{1,2})\/([A-Za-z]{3})\/(\d{4})/i.exec(t);
+    const time = /Transaction Time\s*\|?\s*(\d{1,2}:\d{2})(?::\d{2})?/i.exec(t)?.[1];
+    const occurredAt = (date && parseSgtDate(`${date[1]} ${date[2]} ${date[3]}`, time)) || e.date;
+    return ok("hsbc", [{
+      ...mo, occurredAt, kind: "spend", merchantRaw: what, counterpartyType: "business",
+      paymentMethod: `HSBC card${last4 ? ` ••${last4}` : ""}`, role: "rail",
+    }]);
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Link (notifications@link.com) monthly activity summary: one line per past spend
 //   "Grok xAI Nov 11" / "Rp294,500.00", "Anthropic Renewed Nov 25" / "S$30.00"
 // ---------------------------------------------------------------------------
 const MON = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+/**
+ * A single Link receipt ("Your QuillAI, Inc receipt"): "QuillAI, Inc / $20.00 /
+ * Charged S$26.84 using 1 USD = 1.3420 SGD ... Payment method Visa •••• 1234".
+ * What the card was charged is recorded, so it matches the bank's alert.
+ */
+function linkReceipt(e: IncomingEmail): ParseResult {
+  const merchant = /^Your (.+?) receipt$/i.exec(e.subject.trim())?.[1];
+  const t = flatten(e.text);
+  const listed = /(?:^|\s)(Rp|S\$|US\$|A\$|RM|\$|€|£|¥)\s?([\d,]+(?:\.\d{2})?)\s/.exec(t);
+  if (!merchant || !listed) return { type: "unknown" };
+  const charged = /Charged (Rp|S\$|US\$|A\$|RM|\$|€|£|¥)\s?([\d,]+(?:\.\d{2})?)/.exec(t);
+  const pick = charged ?? listed;
+  const mo = money(currencyFromSymbol(pick[1]!), pick[2]);
+  if (!mo) return ignore("link", "unreadable amount");
+  const last4 = /Payment method\s+\S+\s*[•*]{2,4}\s?(\d{4})\b/i.exec(t)?.[1];
+  return ok("link", [{
+    ...mo,
+    occurredAt: e.date,
+    kind: /refund/i.test(e.subject) ? "refund" : "spend",
+    merchantRaw: merchant,
+    counterpartyType: "business",
+    paymentMethod: last4 ? `Card ••${last4}` : undefined,
+    role: "receipt",
+    description: charged ? `${listed[1]}${listed[2]}` : undefined,
+  }]);
+}
 export const link: Parser = {
   id: "link",
   matches: (e) => fromDomain(e.from, "link.com"),
   parse(e) {
-    // Only the monthly summary; Link also sends single receipts ("Your OpenRouter, Inc receipt").
-    if (!/transaction summary/i.test(e.subject) && !/^\s*(\S.*\n)?\s*Your \w+ activity/i.test(e.text.slice(0, 300))) return { type: "unknown" };
+    if (!/transaction summary/i.test(e.subject) && !/^\s*(\S.*\n)?\s*Your \w+ activity/i.test(e.text.slice(0, 300))) return linkReceipt(e);
     const lines = e.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const sent = new Date(e.date);
     const txns: ParsedTxn[] = [];
@@ -520,7 +575,7 @@ export const link: Parser = {
   },
 };
 
-export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, link];
+export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, hsbc, link];
 
 export function runParsers(email: IncomingEmail): ParseResult {
   for (const p of PARSERS) {

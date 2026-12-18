@@ -74,7 +74,45 @@ const FIELD_LABELS: Record<string, string> = {
 
 /** Accept / reject / save one transaction (also creates manual ones when id is empty). */
 export async function saveTransaction(fd: FormData) {
+  if (fd.get("decision") === "merge") {
+    const r = await mergeTxn(str(fd, "id"));
+    if (!r.ok) back("/review", r.error);
+    back("/review", "Merged", "ok");
+  }
   await saveTxn(fd, false);
+}
+
+/**
+ * Review: fold a spend flagged as a possible duplicate into its twin (receipt's merchant,
+ * bank's amount). Returns the row kept; it stays in Review if it is still waiting.
+ */
+async function mergeTxn(id: string): Promise<{ ok: true; kept: string } | { ok: false; error: string }> {
+  if (!ID.test(id)) return { ok: false, error: "Unknown spend." };
+  const { db, uid } = await getContext();
+  const row = await db.from("transactions").select("likely_duplicate_of").eq("id", id).eq("user_id", uid).eq("status", "pending").maybeSingle();
+  // Either card of a flagged pair can be merged.
+  const other = (row.data?.likely_duplicate_of as string | null | undefined)
+    ?? (row.data ? (await db.from("transactions").select("id").eq("user_id", uid).eq("likely_duplicate_of", id).neq("status", "rejected").limit(1).maybeSingle()).data?.id : null);
+  if (!other) return { ok: false, error: "Nothing to merge." };
+  const m = await db.rpc("merge_duplicate", { a: id, b: other });
+  if (m.error || !m.data) {
+    console.error("merge_duplicate", m.error);
+    return { ok: false, error: "Couldn't merge." };
+  }
+  const kept = m.data as string;
+  // Mark the folded-in row as your decision, so Undo can bring it back.
+  await db.from("transactions").update({ reviewed_at: new Date().toISOString() })
+    .eq("user_id", uid).in("id", [id, other]).neq("id", kept).not("duplicate_of", "is", null);
+  revalidatePath("/");
+  return { ok: true, kept };
+}
+
+export async function mergeInline(id: string): Promise<{ ok: true; kept: string } | { ok: false; error: string }> {
+  try {
+    return await mergeTxn(id);
+  } catch (e) {
+    return { ok: false, error: messageFrom(e) };
+  }
 }
 
 /**
@@ -223,6 +261,7 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
     status: f.decision === "reject" ? "rejected" : f.decision === "accept" ? "confirmed" : f.decision === "restore" ? "pending" : undefined,
     // Including or restoring a spend that was set aside as a duplicate makes it count again.
     ...(f.decision === "accept" || f.decision === "restore" ? { duplicate_of: null } : {}),
+    ...(f.decision === "accept" || f.decision === "reject" ? { likely_duplicate_of: null } : {}),
     reviewed_at: f.decision === "save" ? undefined : f.decision === "restore" ? null : new Date().toISOString(),
   };
 
@@ -575,10 +614,20 @@ export async function undoReview(fd: FormData) {
 
 async function undoTxn(id: string): Promise<string | null> {
   const { db, uid } = await getContext();
-  const { data, error } = await db.from("transactions")
-    .update({ status: "pending", reviewed_at: null })
+  let { data, error } = await db.from("transactions")
+    .update({ status: "pending", reviewed_at: null, likely_duplicate_of: null })
     .eq("id", id).eq("user_id", uid).in("status", ["confirmed", "rejected"]).is("duplicate_of", null)
     .select("merchant").maybeSingle();
+  if (!error && !data) {
+    // A merge you made in Review: bring the spend back, still flagged.
+    const m = await db.from("transactions").select("duplicate_of").eq("id", id).eq("user_id", uid)
+      .eq("status", "rejected").not("duplicate_of", "is", null).not("reviewed_at", "is", null).maybeSingle();
+    if (m.data) {
+      ({ data, error } = await db.from("transactions")
+        .update({ status: "pending", reviewed_at: null, duplicate_of: null, likely_duplicate_of: m.data.duplicate_of })
+        .eq("id", id).eq("user_id", uid).select("merchant").maybeSingle());
+    }
+  }
   if (error || !data) back("/review", "Couldn't undo that one.");
   // The decision was reverted: don't let the learning loop learn from it.
   const last = await adminClient().from("decision_log").select("id").eq("user_id", uid).eq("transaction_id", id)

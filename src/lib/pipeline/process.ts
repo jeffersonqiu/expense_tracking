@@ -2,7 +2,7 @@ import type { IncomingEmail, ParsedTxn } from "./types";
 import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
-import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold } from "./text";
+import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold, isBankSender } from "./text";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey, tripBucketFor } from "./categorize";
 
 export interface ProcessContext {
@@ -127,7 +127,8 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
       kind: x.kind ?? "spend",
       merchantRaw: x.merchant || senderName(email.from),
       counterpartyType: "business",
-      role: "receipt",
+      // A bank's alert is the card/transfer leg of a spend; its receipt may arrive separately.
+      role: isBankSender(email.from) && (x.kind ?? "spend") !== "card_payment" ? "rail" : "receipt",
     }];
     baseConfidence = x.confidence;
   }

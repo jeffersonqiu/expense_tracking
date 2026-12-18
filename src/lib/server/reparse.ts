@@ -6,7 +6,8 @@ import { displayMerchant, merchantKey } from "../pipeline/categorize";
 import { fxRate, toBase } from "./fx";
 import { mergeWiseLegs, settleWiseTopUps } from "./wise";
 import { applyReversal, resolveHolds } from "./holds";
-import { ingestEmail } from "./ingest";
+import { cardDigits, dedupeCandidates, ingestEmail } from "./ingest";
+import { findDuplicate } from "../pipeline/dedupe";
 
 /**
  * Spends waiting in Review that the AI read (no dedicated reader at the time)
@@ -58,10 +59,14 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
     const t = r.txns[0]!;
     const rate = await fxRate(db, t.currency, base, t.occurredAt);
     const key = merchantKey(t.merchantRaw);
+    // A receipt with its bank alert folded in keeps the bank's amount and card.
+    const bankLeg = t.role === "receipt"
+      ? (await db.from("transactions").select("id").eq("user_id", userId).eq("duplicate_of", row.id).eq("source_role", "rail").limit(1)).data?.length
+      : 0;
     const { error } = await db.from("transactions").update({
-      amount: t.amount, currency: t.currency, fx_rate: rate, base_currency: base, base_amount: toBase(t.amount, rate),
+      ...(bankLeg ? {} : { amount: t.amount, currency: t.currency, fx_rate: rate, base_currency: base, base_amount: toBase(t.amount, rate), payment_method: t.paymentMethod ?? null }),
       kind: t.kind, merchant_raw: t.merchantRaw.slice(0, 200), merchant: displayMerchant(t.merchantRaw), merchant_key: key,
-      counterparty_type: t.counterpartyType, payment_method: t.paymentMethod ?? null, source_role: t.role,
+      counterparty_type: t.counterpartyType, source_role: t.role,
       description: t.description ?? null, needs_manual_amount: false,
       ...(t.kind === "card_payment" ? { status: "confirmed", reviewed_at: new Date().toISOString() } : {}),
     }).eq("id", row.id).eq("user_id", userId);
@@ -71,6 +76,13 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
     }
     await db.from("source_emails").update({ parser: r.parser, status: "transaction", reason: null }).eq("id", e.id).eq("user_id", userId);
     fixed++;
+    if (t.kind !== "card_payment") {
+      // Now read properly (e.g. a bank alert the AI took for a receipt): fold in its other email.
+      const dup = findDuplicate({ occurredAt: t.occurredAt, amount: t.amount, currency: t.currency, role: t.role, merchantKey: key, last4: cardDigits(t.kind, t.paymentMethod) },
+        await dedupeCandidates(db, userId, t.occurredAt, row.id));
+      if (dup.action === "merge") await db.rpc("merge_duplicate", { a: row.id, b: dup.with });
+      else if (dup.action === "likely") await db.from("transactions").update({ likely_duplicate_of: dup.of }).eq("id", row.id).eq("user_id", userId);
+    }
     if (t.kind === "card_payment") {
       // The bank's "paid" alert and the card's "payment received" are the same payment.
       const at = new Date(t.occurredAt).getTime();

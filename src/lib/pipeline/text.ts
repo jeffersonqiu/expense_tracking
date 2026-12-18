@@ -112,6 +112,13 @@ export function fromDomain(from: string, domain: string): boolean {
   return d === domain || d.endsWith("." + domain);
 }
 
+// Banks whose emails say how money moved (card alerts, transfers), not what was bought.
+const BANKS = ["hsbc.com.hk", "hsbc.com.sg", "hsbc.com", "dbs.com", "dbs.com.sg", "ocbc.com", "uobgroup.com", "citibank.com.sg", "citi.com",
+  "sc.com", "maybank.com.sg", "maybank.com", "americanexpress.com", "aexp.com", "trustbank.sg", "cimb.com.sg", "cimb.com"];
+export function isBankSender(from: string): boolean {
+  return BANKS.some((d) => fromDomain(from, d));
+}
+
 /** Any money-looking token, e.g. "S$12.30", "SGD 5", "13.50 SGD", "Rp294,500.00". */
 export const MONEY_RE =
   /(?:\b(?:SGD|USD|IDR|EUR|GBP|MYR|JPY|AUD)\s?\d[\d,]*(?:\.\d{1,2})?\b|(?:S\$|US\$|A\$|Rp|RM|€|£|¥|\$)\s?\d[\d,]*(?:\.\d{1,2})?|\b\d[\d,]*\.\d{2}\s?(?:SGD|USD|IDR|EUR|GBP|MYR)\b)/;

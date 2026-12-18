@@ -1,8 +1,9 @@
 /**
  * Cross-source duplicate detection.
- * A merchant receipt (TADA/Grab/Shopee/Stripe) and a payment-rail alert
- * (UOB/OCBC PayNow, card alert) for the same amount close in time describe one
- * spend. The receipt is kept as the primary row; the rail is marked duplicate.
+ * A merchant receipt (TADA/Grab/Shopee/Stripe/Nimbus) and a payment-rail alert
+ * (UOB/OCBC PayNow, HSBC/Citi card alert) describe one spend. They become one row
+ * with the receipt's merchant and the bank's amount; the other row is kept as rejected
+ * with duplicate_of set, never deleted.
  */
 
 export interface DedupeCandidate {
@@ -12,24 +13,31 @@ export interface DedupeCandidate {
   currency: string;
   role: "receipt" | "rail";
   merchantKey: string;
+  /** Last 4 digits of the card, when the email shows them. */
+  last4?: string | null;
 }
 
 export interface ExistingTxn extends DedupeCandidate {
   id: string;
-  /** Only pending rows may be demoted to duplicates. */
   status: "pending" | "confirmed" | "rejected";
-  /** Already has its receipt/alert counterpart; can't absorb another by name. */
+  /** Already has its receipt/alert counterpart; can't absorb another. */
   paired?: boolean;
 }
 
+/**
+ * merge: one spend; the receipt's merchant and the bank's amount are kept (merge_duplicate in SQL).
+ * likely: probably one spend; both stay and Review offers a one-tap merge.
+ */
 export type DedupeDecision =
   | { action: "none" }
-  | { action: "candidate_is_duplicate"; of: string }
-  | { action: "existing_is_duplicate"; id: string };
+  | { action: "merge"; with: string }
+  | { action: "likely"; of: string };
 
 const RECEIPT_RAIL_WINDOW_MS = 3 * 3600e3;
 const SAME_ROLE_WINDOW_MS = 10 * 60e3;
 const SAME_MERCHANT_WINDOW_MS = 60 * 60e3;
+/** A bank can post a charge a day or two after the receipt. */
+export const LIKELY_WINDOW_MS = 48 * 3600e3;
 
 // Words too common to tie a receipt to a card alert on their own.
 const GENERIC = new Set(["singapore", "store", "online", "payment", "order", "shop", "services", "service", "company", "trading", "group", "international", "global", "paynow", "transfer", "limited"]);
@@ -45,40 +53,43 @@ export function sameMerchant(a: string, b: string): boolean {
   return words(a).some((w) => wb.has(w));
 }
 
+/** Card digits in a payment-method label: "HSBC card ••1234", "UOB card 1234", "Card ••1234". */
+export function last4Of(paymentMethod: string | null | undefined): string | null {
+  return /\bcard\s*(?:••|ending\s+)?(\d{4})\b/i.exec(paymentMethod ?? "")?.[1] ?? null;
+}
+
+/**
+ * Rule (receipt = merchant email, rail = bank/card alert), never across two different cards:
+ * - confident: receipt + rail, same amount and currency, within 3 h;
+ *   receipt + rail, same shop name, within 1 h (any amount: FX or a misread total; the bank's amount wins),
+ *   or within 3 h when both show the same card;
+ *   the same shop and amount within 10 min of an email of the same kind (sent twice).
+ * - likely: receipt + rail, same shop name, within 48 h.
+ */
 export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): DedupeDecision {
   const t = new Date(c.occurredAt).getTime();
-  const sameMoney = (x: ExistingTxn) =>
-    x.currency === c.currency && Math.abs(x.amount - c.amount) < 0.005 && x.status !== "rejected";
-  const near = (x: ExistingTxn, window: number) => Math.abs(new Date(x.occurredAt).getTime() - t) <= window;
+  const gap = (x: ExistingTxn) => Math.abs(new Date(x.occurredAt).getTime() - t);
+  const sameMoney = (x: ExistingTxn) => x.currency === c.currency && Math.abs(x.amount - c.amount) < 0.005;
+  const cardsDiffer = (x: ExistingTxn) => !!c.last4 && !!x.last4 && c.last4 !== x.last4;
+  const sameCard = (x: ExistingTxn) => !!c.last4 && c.last4 === x.last4;
 
-  // Closest match first.
-  const matches = existing
-    .filter(sameMoney)
-    .sort((a, b) => Math.abs(new Date(a.occurredAt).getTime() - t) - Math.abs(new Date(b.occurredAt).getTime() - t));
+  // Closest first.
+  const live = existing.filter((x) => x.status !== "rejected" && !cardsDiffer(x)).sort((a, b) => gap(a) - gap(b));
+  const other = live.filter((x) => x.role !== c.role && !x.paired);
 
-  for (const x of matches) {
-    if (x.role !== c.role && near(x, RECEIPT_RAIL_WINDOW_MS)) {
-      if (c.role === "rail") return { action: "candidate_is_duplicate", of: x.id };
-      if (x.status === "pending") return { action: "existing_is_duplicate", id: x.id };
-      // Rail already confirmed by the user: keep theirs, drop the receipt.
-      return { action: "candidate_is_duplicate", of: x.id };
-    }
-    if (x.role === c.role && x.merchantKey === c.merchantKey && near(x, SAME_ROLE_WINDOW_MS)) {
-      return { action: "candidate_is_duplicate", of: x.id };
-    }
-  }
+  // The same email twice (e.g. a bank sending one alert twice) is caught within 10 min, also
+  // when the first copy has already been folded into its receipt.
+  const resent = (x: ExistingTxn) => sameMoney(x) && gap(x) <= SAME_ROLE_WINDOW_MS
+    && (x.role === c.role ? x.merchantKey === c.merchantKey : !!x.paired && sameMerchant(x.merchantKey, c.merchantKey));
+  const exact = other.find((x) => sameMoney(x) && gap(x) <= RECEIPT_RAIL_WINDOW_MS) ?? live.find(resent);
+  if (exact) return { action: "merge", with: exact.id };
 
-  // A receipt can misread the total (a line item, a guessed currency) while the bank
-  // alert has what was charged. Same shop within the hour, no exact pair: one spend,
-  // and the bank's amount is kept.
-  const byName = existing
-    .filter((x) => x.role !== c.role && x.status !== "rejected" && !x.paired && near(x, SAME_MERCHANT_WINDOW_MS) && sameMerchant(x.merchantKey, c.merchantKey))
-    .sort((a, b) => Math.abs(new Date(a.occurredAt).getTime() - t) - Math.abs(new Date(b.occurredAt).getTime() - t))[0];
-  if (byName) {
-    if (c.role === "receipt") return { action: "candidate_is_duplicate", of: byName.id };
-    if (byName.status === "pending") return { action: "existing_is_duplicate", id: byName.id };
-    return { action: "candidate_is_duplicate", of: byName.id };
-  }
+  const named = other.filter((x) => sameMerchant(x.merchantKey, c.merchantKey));
+  const byName = named.find((x) => gap(x) <= SAME_MERCHANT_WINDOW_MS || (sameCard(x) && gap(x) <= RECEIPT_RAIL_WINDOW_MS));
+  if (byName) return { action: "merge", with: byName.id };
+
+  const likely = named.find((x) => gap(x) <= LIKELY_WINDOW_MS);
+  if (likely) return { action: "likely", of: likely.id };
   return { action: "none" };
 }
 

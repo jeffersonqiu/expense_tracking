@@ -19,3 +19,4 @@ for f in supabase/migrations/*.sql; do "${PSQL[@]}" -d app -f "$f"; done
 for f in supabase/migrations/*.sql; do "${PSQL[@]}" -d app -f "$f"; done
 if [ -n "${1:-}" ]; then "${PSQL[@]}" -d app -f "$1"; exit; fi
 "${PSQL[@]}" -d app -f tests/db/rls_test.sql | tee /dev/stderr | grep -q "DB TESTS PASSED"
+"${PSQL[@]}" -d app -f tests/db/dedupe_test.sql 2>/dev/null | grep -q "DEDUPE DB TESTS PASSED" || { echo "FAIL dedupe_test"; exit 1; }
