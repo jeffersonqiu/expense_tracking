@@ -12,6 +12,7 @@ import { env } from "../env";
 import { fxRate, toBase } from "./fx";
 import { knowledgeFor } from "./knowledge";
 import { mergeWiseLegs, settleWiseTopUps } from "./wise";
+import { isWiseTopUp } from "../pipeline/wise";
 import { applyReversal, resolveHolds } from "./holds";
 import type { Knowledge } from "../ai/types";
 
@@ -56,11 +57,13 @@ export function cardDigits(kind: string, paymentMethod: string | null | undefine
 export async function dedupeCandidates(db: SupabaseClient, userId: string, at: string, excludeId?: string): Promise<ExistingTxn[]> {
   const t = new Date(at).getTime();
   const near = await db.from("transactions")
-    .select("id, occurred_at, amount, currency, source_role, merchant_key, status, kind, payment_method")
+    .select("id, occurred_at, amount, currency, source_role, merchant_key, merchant_raw, status, kind, payment_method")
     .eq("user_id", userId).is("duplicate_of", null).neq("status", "rejected").in("source_role", ["receipt", "rail"])
     .gte("occurred_at", new Date(t - LOOKUP_WINDOW_MS).toISOString()).lte("occurred_at", new Date(t + LOOKUP_WINDOW_MS).toISOString());
   if (near.error) throw near.error;
-  const rows = (near.data ?? []).filter((r) => r.id !== excludeId);
+  // A Wise top-up pairs only with its Wise transfer email, in mergeWiseLegs (never by amount here).
+  const rows = (near.data ?? []).filter((r) => r.id !== excludeId && !(r.kind === "transfer"
+    && isWiseTopUp({ merchantKey: r.merchant_key ?? "", merchantRaw: r.merchant_raw ?? "", paymentMethod: r.payment_method })));
   // Paired = already has its counterpart of the other kind (receipt <-> alert) folded in.
   const dups = rows.length
     ? await db.from("transactions").select("duplicate_of, source_role").eq("user_id", userId).in("duplicate_of", rows.map((r) => r.id))
@@ -168,7 +171,8 @@ export async function ingestEmail(
       const rows = (seen.data ?? []).map((r) => ({ occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency, merchantKey: r.merchant_key ?? "" }));
       if (capturedAlready(d, rows)) continue;
     }
-    const candidates = await dedupeCandidates(db, userId, d.occurredAt);
+    const topUp = d.kind === "transfer" && d.role === "rail" && isWiseTopUp({ ...d, paymentMethod: d.paymentMethod ?? null });
+    const candidates = topUp ? [] : await dedupeCandidates(db, userId, d.occurredAt);
     const dup = findDuplicate({
       occurredAt: d.occurredAt, amount: d.amount, currency: d.currency, role: d.role, merchantKey: d.merchantKey,
       last4: cardDigits(d.kind, d.paymentMethod),
@@ -197,7 +201,9 @@ export async function ingestEmail(
       source_role: d.role,
       category_id: d.categoryName ? catByName.get(d.categoryName) ?? null : null,
       description: d.description ?? null,
-      status: d.kind === "card_payment" ? "confirmed" : "pending",
+      // A card bill payment and a Wise top-up move your own money: nothing to review.
+      status: d.kind === "card_payment" || topUp ? "confirmed" : "pending",
+      ...(topUp ? { reviewed_at: new Date().toISOString() } : {}),
       likely_duplicate_of: dup.action === "likely" ? dup.of : null,
       allocation,
       claim_status: allocation === "work" ? "to_claim" : null,

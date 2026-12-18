@@ -321,3 +321,32 @@ export const grabRideSplit: IncomingEmail = {
   ...base, messageId: "gr2", from: "Grab <no-reply@grab.com>", subject: "Your Grab E-Receipt", date: "2026-12-16T09:50:37Z",
   text: " Grab E-Receipt\n\n| |\n\n| |\n| Standard | Car or taxi | |\n\n| |\n| Hope you enjoyed your ride! Picked up on 16 December 2026 Booking ID: A-A2222BBBBBBBBV | |\n\n| |\n\n| |\n| Total Paid | S$31.00 |\n\nBreakdown\n\n| Fare | 28.90 |\n| Platform & partner fee | 1.20 |\n| Fuel Surcharge | 0.90 |\n\n| Total Paid | 31.00 |\n\n| Passenger Sam Tan Profile PERSONAL | Paid by |\n| | 1111 | 31.00 |\n",
 };
+
+// Wise top-ups: the bank leg and Wise's own emails (shapes as received; names and amounts changed).
+export const uobPaynowWiseJar: IncomingEmail = {
+  ...base, messageId: "uobwise", from: "unialerts@uobgroup.com", subject: "UOB Personal Internet Banking Notification Alerts", date: "2026-12-16T20:50:47Z",
+  text: "You made a PayNow transfer of SGD 500.00 to WISE ASIA-PACIFIC PT (VPA ending WISE) on your a/c ending 1111 at 4:50AM SGT, 17 Dec 26. If unauthorised, call UOB 24/7 Fraud Hotline.\n\nUOB EMAIL DISCLAIMER: Any person receiving this email shall treat this email as confidential.",
+};
+const wiseNote = (line: string) =>
+  ` Wise. Your account for the world's money\n\n| |\n| Hello Alex, |\n\n| |\n\n| |\n| ${line} |\n\n| |\n| |\n\n| And it’s ready to be used. |\n\n| |\n| Thanks, |\n| The Wise team |`;
+export const wiseJarTopUp: IncomingEmail = {
+  ...base, messageId: "wjar", from: "Wise <noreply@wise.com>", subject: "358.66 EUR added to Trip Pot", date: "2026-12-16T20:50:59Z",
+  text: wiseNote("You added 358.66 EUR to Trip Pot."),
+};
+export const wiseBalanceTopUp: IncomingEmail = {
+  ...wiseJarTopUp, messageId: "wbal", subject: "You’ve added to your balance", text: wiseNote("You added 2000 SGD to your balance."),
+};
+export const wiseAccountTopUp: IncomingEmail = {
+  ...wiseJarTopUp, messageId: "wacc", subject: "Money added to your account", text: wiseNote("You added 120 AED to your account."),
+};
+const wiseJarSpend = (line: string) =>
+  ` Wise. Your account for the world's money\n\n| |\n| Hello Alex, |\n\n| |\n\n| |\n| # ${line} |\n| This transaction was made at 13:41 (GMT+08:00) on 18 December 2026 using money from Trip Pot. |\n| Want to see all transactions for Trip Pot in one place? Just log back into your Wise account. |\n\n| |\n| Thanks, |\n| The Wise team |`;
+export const wiseJarSpendMine: IncomingEmail = {
+  ...base, messageId: "wjs1", from: "Wise <noreply@wise.com>", subject: "Trip Pot: 100 EUR spent at Calzature Uno", date: "2026-12-17T12:35:13Z",
+  text: wiseJarSpend("You spent 100 EUR at Calzature Uno."),
+};
+export const wiseJarSpendOther: IncomingEmail = {
+  ...wiseJarSpendMine, messageId: "wjs2", subject: "Trip Pot: Sam Lee spent 8.60 EUR at Caffe Due", date: "2026-12-18T05:41:45Z",
+  text: wiseJarSpend("8.60 EUR spent at Caffe Due by Sam Lee."),
+};
+export const wiseJoinedJar: IncomingEmail = { ...wiseJarTopUp, messageId: "wjoin", subject: "You were added to Trip Pot", text: wiseNote("Sam Lee added you to Trip Pot.") };

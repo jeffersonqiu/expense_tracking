@@ -3,6 +3,7 @@ import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
 import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold, isBankSender, isPaymentRequest } from "./text";
+import { isWiseTopUpTxn, TOP_UP_NOTE } from "./wise";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey, tripBucketFor } from "./categorize";
 
 export interface ProcessContext {
@@ -135,6 +136,12 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
     baseConfidence = x.confidence;
   }
 
+  // Standing rule: a bank payment into Wise is a top-up of your own money, never spending,
+  // whichever reader (parser or AI) produced it. See CLAUDE.md "Wise".
+  txns = txns.map((t) => isWiseTopUpTxn({ ...t, merchantKey: merchantKey(t.merchantRaw) })
+    ? { ...t, kind: "transfer" as const, description: [t.description, TOP_UP_NOTE].filter(Boolean).join(" · ") }
+    : t);
+
   const drafts: Draft[] = [];
   for (const t of txns) {
     const key = merchantKey(t.merchantRaw);
@@ -151,7 +158,8 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
       confidence: { category: keywordHint ? 0.7 : 0, allocation: 0.5, pot: utilityHint ? 0.6 : 0 },
       source: "rules",
     };
-    const byDate = tripByDate(ctx.trips ?? [], t.occurredAt, keywordHint);
+    // Moving money belongs to no trip.
+    const byDate = t.kind === "transfer" ? null : tripByDate(ctx.trips ?? [], t.occurredAt, keywordHint);
     if (byDate) {
       suggestion.trip = byDate.id;
       suggestion.bucket = byDate.bucket;

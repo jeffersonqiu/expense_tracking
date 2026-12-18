@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pickTopUp, pickTransfer, type Leg } from "../src/lib/pipeline/wise";
+import { isWiseTopUpEmail, pickTopUp, pickTransfer, type Leg } from "../src/lib/pipeline/wise";
 import { runParsers } from "../src/lib/pipeline/parsers";
+import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
+import type { Decider, TripOption } from "../src/lib/ai/types";
+import * as F from "./fixtures/emails";
 
 const L = (p: Partial<Leg> & Pick<Leg, "id" | "occurredAt" | "amount" | "currency">): Leg => ({
   merchantKey: "wise", merchantRaw: "WISE ASIA-PACIFIC PTE. LTD.", paymentMethod: "UOB PayNow a/c 0856", status: "pending", duplicateOf: null, ...p,
@@ -54,5 +57,57 @@ describe("Wise card spends and balance top-ups", () => {
   it("adding money to the Wise balance is not a spend", () => {
     const r = runParsers({ ...base, subject: "Money added to your account", text: "| You added 1,000,000 IDR to your account. |" });
     expect(r).toEqual({ type: "ignored", parser: "wise", reason: "balance top-up" });
+  });
+});
+
+// Standing rule (CLAUDE.md "Wise"): a bank payment into Wise is never spending.
+describe("Wise top-ups are transfers on every path", () => {
+  const ctx = (ai: Decider | null = null): ProcessContext => ({
+    ai, knowledge: async () => ({ facts: [], examples: [] }), hasHousehold: false, categories: ["Food", "Shopping", "Other"],
+    trips: [{ id: "it", name: "Trip", start: "2026-12-16", end: "2026-12-28", kind: "personal" }],
+  });
+  const tripAi: Decider = {
+    name: "fake",
+    extract: async () => ({ isTransaction: true, confidence: 0.9, amount: 500, currency: "SGD", merchant: "WISE ASIA-PACIFIC PTE LTD", kind: "spend" }),
+    decide: async () => ({ category: "Other", categoryConfidence: 0.8, allocation: "personal", allocationConfidence: 0.8, pot: null, potConfidence: 0, trip: "it", tripConfidence: 0.9, bucket: "daily" }),
+  };
+
+  it("the UOB PayNow to WISE ASIA-PACIFIC PT (VPA) is a transfer, in no trip, even with AI on", async () => {
+    for (const ai of [null, tripAi]) {
+      const out = await processEmail(F.uobPaynowWiseJar, ctx(ai));
+      expect(out.drafts[0]).toMatchObject({ kind: "transfer", amount: 500, currency: "SGD", tripId: null, allocation: "personal", description: "Wise balance top-up" });
+    }
+  });
+
+  it("a bank alert to Wise read by the AI (no parser) is a transfer too", async () => {
+    const email = { ...F.uobPaynowWiseJar, from: "alerts@dbs.com", messageId: "dbswise", subject: "Transaction Alert", text: "Dear Customer, a payment of SGD 500.00 was made from your account ending 1111 to WISE ASIA-PACIFIC PTE LTD on 17 Dec 2026. If unauthorised, call us." };
+    const out = await processEmail(email, ctx(tripAi));
+    expect(out.drafts[0]).toMatchObject({ kind: "transfer", role: "rail", tripId: null });
+  });
+
+  it("all three Wise top-up emails are ignored, jar included", () => {
+    for (const e of [F.wiseJarTopUp, F.wiseBalanceTopUp, F.wiseAccountTopUp]) {
+      expect(runParsers(e)).toEqual({ type: "ignored", parser: "wise", reason: "balance top-up" });
+      expect(isWiseTopUpEmail(e.subject, e.text)).toBe(true);
+    }
+    expect(runParsers(F.wiseJoinedJar)).toEqual({ type: "ignored", parser: "wise", reason: "account update" });
+    expect(isWiseTopUpEmail(F.wiseJoinedJar.subject, F.wiseJoinedJar.text)).toBe(false);
+  });
+
+  it("Wise card spends from a jar stay spending, whoever made them", () => {
+    const mine = runParsers(F.wiseJarSpendMine);
+    expect(mine.type === "transaction" && mine.txns[0]).toMatchObject({ kind: "spend", amount: 100, currency: "EUR", merchantRaw: "Calzature Uno", paymentMethod: "Wise card", description: "Trip Pot" });
+    const other = runParsers(F.wiseJarSpendOther);
+    expect(other.type === "transaction" && other.txns[0]).toMatchObject({ kind: "spend", amount: 8.6, currency: "EUR", merchantRaw: "Caffe Due", paymentMethod: "Wise card", description: "Trip Pot · by Sam Lee" });
+  });
+
+  it("a Wise transfer to someone stays spending", async () => {
+    const out = await processEmail(F.wiseToFoundation, ctx());
+    expect(out.drafts[0]).toMatchObject({ kind: "spend", merchantRaw: "Wise to Yayasan Contoh Harapan" });
+  });
+
+  it("a PayNow to someone else is untouched", async () => {
+    const out = await processEmail(F.uobPaynowIndividual, ctx());
+    expect(out.drafts[0]!.kind).toBe("spend");
   });
 });

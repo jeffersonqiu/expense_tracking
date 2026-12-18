@@ -115,4 +115,31 @@ select (status = 'confirmed' and amount = 31.00 and payment_method = 'UOB card 1
 \if :ok \else \echo 'FAIL receipt kept with total' \q \endif
 select (status = 'pending' and duplicate_of is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000034' \gset
 \if :ok \else \echo 'FAIL unrelated charge touched' \q \endif
+-- 0035: a bank payment into Wise is a transfer, never spending; Wise spends stay.
+insert into public.source_emails(id, user_id, gmail_message_id, from_address, subject, received_at, body_text, status, parser) values
+  ('e0000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-0000000000dd', 'wj', 'Wise <noreply@wise.com>', '358.66 EUR added to Trip Pot', '2026-12-16T20:50:59Z', '| You added 358.66 EUR to Trip Pot. |', 'transaction', null);
+insert into public.transactions(id, user_id, source_email_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, payment_method, description) values
+  ('d0000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-0000000000dd', null, 'w1', '2026-12-16T20:50:00Z', 500.00, 'SGD', 500.00, 'spend', 'WISE ASIA-PACIFIC PT', 'WISE ASIA-PACIFIC PT', 'wise asia pacific pt', 'rail', 'confirmed', 'UOB PayNow a/c 1111', null),
+  ('d0000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-0000000000dd', null, 'w2', '2026-11-28T05:00:00Z', 4.47, 'SGD', 4.47, 'spend', 'Wise to Siti Rahma', 'Wise to Siti Rahma', 'wise to siti rahma', 'rail', 'confirmed', 'UOB PayNow a/c 1111 → Wise', null),
+  ('d0000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-0000000000dd', null, 'w3', '2026-12-17T12:35:13Z', 100.00, 'EUR', 150.00, 'spend', 'Calzature Uno', 'Calzature Uno', 'calzature uno', 'rail', 'pending', 'Wise card', 'Trip Pot'),
+  ('d0000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000044', 'wj:0', '2026-12-16T20:50:59Z', 358.66, 'EUR', 500.00, 'spend', 'Wise', 'Wise', 'wise', 'receipt', 'pending', null, null),
+  ('d0000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-0000000000dd', null, 'w5', '2026-12-16T03:00:00Z', 12.00, 'SGD', 12.00, 'spend', 'WISELY CAFE', 'Wisely Cafe', 'wisely cafe', 'rail', 'pending', 'UOB PayNow a/c 1111', null),
+  ('d0000000-0000-0000-0000-000000000046', '00000000-0000-0000-0000-0000000000dd', null, 'w6', '2026-12-16T21:10:00Z', 90.00, 'SGD', 90.00, 'spend', 'Wise to Budi Santoso', 'Wise to Budi Santoso', 'wise to budi santoso', 'receipt', 'pending', 'Wise', null);
+
+\i supabase/migrations/0035_wise_topups_never_spend.sql
+\i supabase/migrations/0035_wise_topups_never_spend.sql
+
+select (kind = 'transfer' and status = 'confirmed' and allocation = 'personal' and trip_id is null and description = 'Wise balance top-up') as ok
+  from public.transactions where id = 'd0000000-0000-0000-0000-000000000041' \gset
+\if :ok \else \echo 'FAIL bank top-up to Wise still spend' \q \endif
+select count(*) = 4 as ok from public.transactions
+  where id in ('d0000000-0000-0000-0000-000000000042', 'd0000000-0000-0000-0000-000000000043', 'd0000000-0000-0000-0000-000000000045', 'd0000000-0000-0000-0000-000000000046')
+    and kind = 'spend' and status <> 'rejected' \gset
+\if :ok \else \echo 'FAIL Wise spend or other PayNow touched' \q \endif
+select (status = 'rejected') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000044' \gset
+\if :ok \else \echo 'FAIL Wise top-up email still counted' \q \endif
+select (status = 'ignored' and reason = 'balance top-up') as ok from public.source_emails where id = 'e0000000-0000-0000-0000-000000000044' \gset
+\if :ok \else \echo 'FAIL Wise top-up email not marked' \q \endif
+select count(*) = 6 as ok from public.transactions where id::text like 'd0000000-0000-0000-0000-00000000004%' \gset
+\if :ok \else \echo 'FAIL rows deleted' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

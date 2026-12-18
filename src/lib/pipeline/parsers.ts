@@ -1,4 +1,5 @@
 import type { IncomingEmail, ParseResult, Parser, ParsedTxn } from "./types";
+import { isWiseTopUpEmail } from "./wise";
 import { compactBody, currencyFromSymbol, flatten, fromDomain, isPaymentRequest, parseAmountFor, parseSgtDate, plausibleAmount } from "./text";
 
 const ok = (parser: string, txns: ParsedTxn[]): ParseResult => ({ type: "transaction", parser, txns });
@@ -394,6 +395,8 @@ export const wise: Parser = {
   parse(e) {
     const body = flatten(compactBody(e.text));
     // Wise card: "You spent 85,000 IDR at Pitch."
+    // Paid from a jar/group: "… using money from Trip Pot."
+    const jar = /using money from (.+?)\.(?:\s|\||$)/.exec(body)?.[1]?.trim();
     const spent = /You spent ([\d][\d,.]*)\s*([A-Z]{3}) at (.+?)\.(?:\s|\||$)/.exec(body);
     if (spent) {
       const mo = money(spent[2], spent[1]);
@@ -401,13 +404,23 @@ export const wise: Parser = {
       return ok("wise", [{
         ...mo, occurredAt: e.date, kind: "spend", merchantRaw: spent[3]!.trim(),
         counterpartyType: "business", paymentMethod: "Wise card", role: "rail",
+        ...(jar ? { description: jar } : {}),
       }]);
     }
-    // Topping up your own balance moves money, it isn't spending; the bank leg is settled separately.
-    if (/^money added/i.test(e.subject.trim()) || /You added [\d][\d,.]*\s*[A-Z]{3} to your account/.test(body)) {
-      return ignore("wise", "balance top-up");
+    // A shared jar's card spend by another member: "8.60 EUR spent at VyTA by Sam Lee."
+    const by = /(?:^|[\s#|])([\d][\d,.]*)\s*([A-Z]{3}) spent at (.+?) by (.+?)\.(?:\s|\||$)/.exec(body);
+    if (by) {
+      const mo = money(by[2], by[1]);
+      if (!mo) return ignore("wise", "unreadable amount");
+      return ok("wise", [{
+        ...mo, occurredAt: e.date, kind: "spend", merchantRaw: by[3]!.trim(),
+        counterpartyType: "business", paymentMethod: "Wise card", role: "rail", description: [jar, `by ${by[4]!.trim()}`].filter(Boolean).join(" · "),
+      }]);
     }
+    // Topping up your own balance or a jar moves money, it isn't spending; the bank leg is a transfer.
+    if (isWiseTopUpEmail(e.subject, body)) return ignore("wise", "balance top-up");
     if (/notifications (disabled|enabled)/i.test(e.subject)) return ignore("wise", "settings");
+    if (/^you were added to|card was added to|added a new recipient/i.test(e.subject.trim())) return ignore("wise", "account update");
     if (!/^transfer sent/i.test(e.subject.trim())) {
       return /paused|cancel|refund|verify/i.test(e.subject) ? ignore("wise", "transfer status update") : { type: "unknown" };
     }

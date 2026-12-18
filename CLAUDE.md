@@ -21,3 +21,20 @@ tiles, empty states, toasts, error and success messages):
   (e.g. a key shown only once) may stay, in as few words as possible.
 
 Explanations belong in chat replies, SETUP.md or code comments, not in the UI.
+
+## Product rule: Wise top-ups are never spending
+
+Moving money into Wise is a transfer. Only Wise spending counts.
+
+- A bank payment into Wise is a **transfer**: PayNow, bank transfer or card, from any
+  bank, to the Wise balance or a Wise jar/group. This holds for parsed alerts and for
+  bank alerts the AI reads. It never goes in a trip or budget.
+- Wise's own top-up emails are ignored, in all three formats: "Money added to your
+  account", "You've added to your balance" and "<amount> added to <jar>".
+- **Spending** is a Wise card purchase ("You spent …", or "… spent at X by <member>"
+  from a shared jar) or a Wise transfer to someone else ("… is now in X's account").
+  When a top-up funded that transfer, `mergeWiseLegs` folds the two into one spend.
+- Code: `isWiseTopUpTxn` and `isWiseTopUpEmail` (src/lib/pipeline/wise.ts), applied
+  in `processEmail`. Amount-based dedupe skips top-ups. Tests are in tests/wise.test.ts
+  and the 0035 block of tests/db/dedupe_test.sql. If Wise adds a new email format,
+  extend `isWiseTopUpEmail` and add a fixture.

@@ -57,3 +57,29 @@ export function pickTransfer(topUp: Leg, legs: Leg[]): Leg | null {
   }
   return null;
 }
+
+/**
+ * Wise's own email for money arriving in your Wise balance or a Wise jar/group.
+ * Three formats seen so far:
+ *   "Money added to your account"   / "You added 120 AED to your account."
+ *   "You’ve added to your balance"  / "You added 2000 SGD to your balance."
+ *   "350.00 EUR added to Trip Pot" / "You added 350.00 EUR to Trip Pot."
+ * Any of them means the matching bank payment only moved your own money.
+ */
+export function isWiseTopUpEmail(subject: string, body: string): boolean {
+  const s = subject.trim();
+  return /^money added/i.test(s) || /^you[’']ve added to your balance/i.test(s)
+    || /^[\d][\d,.]*\s*[A-Z]{3} added to /.test(s)
+    || /You added [\d][\d,.]*\s*[A-Z]{3} to /.test(body);
+}
+
+export const TOP_UP_NOTE = "Wise balance top-up";
+
+/**
+ * Standing rule: a bank payment into Wise (PayNow, transfer or card, any bank) only
+ * tops up your own Wise balance. It is a transfer, never spending. The spending is
+ * the Wise card purchase or the Wise transfer to someone else; when a Wise transfer
+ * email arrives, mergeWiseLegs folds the top-up into it so it counts once.
+ */
+export const isWiseTopUpTxn = (t: { kind: string; role: string; merchantKey: string; merchantRaw: string; paymentMethod?: string | null }) =>
+  t.kind === "spend" && t.role === "rail" && isWiseTopUp({ merchantKey: t.merchantKey, merchantRaw: t.merchantRaw, paymentMethod: t.paymentMethod ?? null });
