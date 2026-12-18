@@ -99,6 +99,40 @@ export function findDuplicate(c: DedupeCandidate, existing: ExistingTxn[]): Dedu
   return { action: "none" };
 }
 
+/**
+ * One receipt paid in parts: Grab charges the upfront fare, then the rest when the ride
+ * ends (S$25.40 + S$5.60 for a S$31.00 receipt). The receipt's total is the spend when
+ * 2-4 card charges from the same shop, within 3 h, add up to it exactly.
+ * Returns the charges to fold into the receipt, or null.
+ */
+export function findSplit(receipt: ExistingTxn | DedupeCandidate, charges: ExistingTxn[]): string[] | null {
+  if (receipt.role !== "receipt") return null;
+  const t = new Date(receipt.occurredAt).getTime();
+  const mine = new Set(looseWords(receipt.merchantKey));
+  const parts = charges.filter((x) => x.role === "rail" && x.status !== "rejected" && !x.paired && x.currency === receipt.currency
+    && x.amount < receipt.amount && Math.abs(new Date(x.occurredAt).getTime() - t) <= RECEIPT_RAIL_WINDOW_MS
+    && !(receipt.last4 && x.last4 && receipt.last4 !== x.last4)
+    && looseWords(x.merchantKey).some((w) => mine.has(w)));
+  const cents = (n: number) => Math.round(n * 100);
+  const want = cents(receipt.amount);
+  const n = parts.length;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const ij = cents(parts[i]!.amount) + cents(parts[j]!.amount);
+    if (ij === want) return [parts[i]!.id, parts[j]!.id];
+    for (let k = j + 1; k < n; k++) {
+      const ijk = ij + cents(parts[k]!.amount);
+      if (ijk === want) return [parts[i]!.id, parts[j]!.id, parts[k]!.id];
+      for (let l = k + 1; l < n; l++) if (ijk + cents(parts[l]!.amount) === want) return [parts[i]!.id, parts[j]!.id, parts[k]!.id, parts[l]!.id];
+    }
+  }
+  return null;
+}
+
+/** Name words for matching parts of one charge ("grab ride" ~ "grab"). */
+function looseWords(key: string): string[] {
+  return key.split(" ").filter((w) => w.length >= 4 && !FILLER.has(w) && !GENERIC.has(w) && !/^\d+$/.test(w));
+}
+
 const SUMMARY_WINDOW_MS = 4 * 86400e3;
 const FILLER = new Set(["inc", "llc", "ltd", "pte", "the", "com", "www", "co"]);
 

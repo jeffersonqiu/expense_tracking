@@ -98,4 +98,21 @@ select (status = 'confirmed') as ok from public.transactions where id = 'd000000
 \if :ok \else \echo 'FAIL paid invoice set aside' \q \endif
 select count(*) = 1 as ok from public.source_emails where reason = 'payment request' \gset
 \if :ok \else \echo 'FAIL invoice email not marked' \q \endif
+
+-- 0034: a ride charged in two parts (upfront + rest) and its receipt; a third unrelated charge.
+insert into public.transactions(id, user_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, payment_method) values
+  ('d0000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-0000000000dd', 'g1', '2026-12-16T08:58:46Z', 25.40, 'SGD', 25.40, 'spend', 'Grab* A-A1111', 'Grab', 'grab', 'rail', 'pending', 'UOB card 1111'),
+  ('d0000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-0000000000dd', 'g2', '2026-12-16T09:50:03Z', 5.60, 'SGD', 5.60, 'spend', 'Grab* A-A1111', 'Grab', 'grab', 'rail', 'pending', 'UOB card 1111'),
+  ('d0000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-0000000000dd', 'g3', '2026-12-16T09:50:37Z', 31.00, 'SGD', 31.00, 'spend', 'Grab (ride)', 'Grab (ride)', 'grab ride', 'receipt', 'confirmed', 'card 1111'),
+  ('d0000000-0000-0000-0000-000000000034', '00000000-0000-0000-0000-0000000000dd', 'g4', '2026-12-16T10:13:10Z', 13.00, 'SGD', 13.00, 'spend', 'KOUFU @ KCA2', 'Koufu', 'koufu kca2', 'rail', 'pending', 'UOB card 1111');
+
+\i supabase/migrations/0034_split_charges.sql
+\i supabase/migrations/0034_split_charges.sql
+
+select count(*) = 2 as ok from public.transactions where duplicate_of = 'd0000000-0000-0000-0000-000000000033' and status = 'rejected' \gset
+\if :ok \else \echo 'FAIL split charges not folded' \q \endif
+select (status = 'confirmed' and amount = 31.00 and payment_method = 'UOB card 1111') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000033' \gset
+\if :ok \else \echo 'FAIL receipt kept with total' \q \endif
+select (status = 'pending' and duplicate_of is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000034' \gset
+\if :ok \else \echo 'FAIL unrelated charge touched' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

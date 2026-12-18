@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as F from "./fixtures/emails";
 import { runParsers } from "../src/lib/pipeline/parsers";
 import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
-import { findDuplicate, last4Of } from "../src/lib/pipeline/dedupe";
+import { findDuplicate, findSplit, last4Of } from "../src/lib/pipeline/dedupe";
 import { merchantKey, keywordCategory } from "../src/lib/pipeline/categorize";
 import { amountAppearsIn, compactBody, labelledAmount, parseAmountFor, parseSgtDate, senderName } from "../src/lib/pipeline/text";
 import type { Decider } from "../src/lib/ai/types";
@@ -526,5 +526,27 @@ describe("invoice, payment, receipt", () => {
       .toEqual({ action: "likely", of: "u" });
     expect(findDuplicate({ occurredAt: "2026-12-25T01:00:00Z", amount: rec.amount, currency: "SGD", role: "receipt", merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
       .toEqual({ action: "none" });
+  });
+});
+
+describe("a receipt paid in parts", () => {
+  const asRow = (e: Parameters<typeof runParsers>[0], id: string) => {
+    const t = txn(e);
+    return { id, status: "pending" as const, occurredAt: t.occurredAt, amount: t.amount, currency: t.currency, role: t.role, merchantKey: merchantKey(t.merchantRaw), last4: last4Of(t.paymentMethod) };
+  };
+  it("Grab's upfront fare + the rest add up to the receipt: both fold into it", () => {
+    const a = asRow(F.uobGrabUpfront, "a"), b = asRow(F.uobGrabRest, "b"), r = asRow(F.grabRideSplit, "r");
+    expect([a.amount, b.amount, r.amount]).toEqual([25.4, 5.6, 31]);
+    // Neither charge alone matches the receipt.
+    expect(findDuplicate(r, [a, b])).toEqual({ action: "none" });
+    expect(findSplit(r, [a, b])).toEqual(["a", "b"]);
+  });
+  it("only exact sums, same shop, same card, within 3 h", () => {
+    const a = asRow(F.uobGrabUpfront, "a"), b = asRow(F.uobGrabRest, "b"), r = asRow(F.grabRideSplit, "r");
+    expect(findSplit({ ...r, amount: 31.1 }, [a, b])).toBeNull();
+    expect(findSplit(r, [a, { ...b, merchantKey: "koufu kca2" }])).toBeNull();
+    expect(findSplit(r, [a, { ...b, last4: "9999" }])).toBeNull();
+    expect(findSplit(r, [a, { ...b, occurredAt: "2026-12-16T14:00:00Z" }])).toBeNull();
+    expect(findSplit(r, [a, { ...b, paired: true }])).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IncomingEmail } from "../pipeline/types";
 import { processEmail, type ProcessOutcome } from "../pipeline/process";
 import { householdPotFor, tripBucketFor } from "../pipeline/categorize";
-import { capturedAlready, findDuplicate, last4Of, LOOKUP_WINDOW_MS, type ExistingTxn } from "../pipeline/dedupe";
+import { capturedAlready, findDuplicate, findSplit, last4Of, LOOKUP_WINDOW_MS, type ExistingTxn } from "../pipeline/dedupe";
 import { OpenRouterHaiku } from "../ai/openrouter";
 import { GuardedDecider } from "../ai/budget";
 import { JevDecider } from "../ai/jev";
@@ -71,6 +71,23 @@ export async function dedupeCandidates(db: SupabaseClient, userId: string, at: s
     id: r.id, occurredAt: r.occurred_at, amount: Number(r.amount), currency: r.currency, role: r.source_role,
     merchantKey: r.merchant_key ?? "", status: r.status, paired: paired.has(r.id), last4: cardDigits(r.kind, r.payment_method),
   }));
+}
+
+/** Folds card charges that together paid one receipt (see findSplit) into that receipt. */
+export async function foldSplitCharges(db: SupabaseClient, userId: string, at: string): Promise<number> {
+  const rows = await dedupeCandidates(db, userId, at);
+  const t = new Date(at).getTime();
+  let folded = 0;
+  for (const r of rows) {
+    if (r.role !== "receipt" || r.paired || Math.abs(new Date(r.occurredAt).getTime() - t) > 3 * 3600e3) continue;
+    const parts = findSplit(r, rows);
+    if (!parts) continue;
+    const res = await db.rpc("fold_split", { keep: r.id, parts });
+    if (res.error) throw res.error;
+    folded++;
+    for (const x of rows) if (parts.includes(x.id)) x.status = "rejected";
+  }
+  return folded;
 }
 
 export interface IngestResult {
@@ -203,6 +220,8 @@ export async function ingestEmail(
       const m = await db.rpc("merge_duplicate", { a: ins.data.id, b: dup.with });
       if (m.error) throw m.error;
     } else if (ins.data) {
+      // A receipt paid in parts (e.g. Grab's upfront fare + the rest after the ride).
+      await foldSplitCharges(db, userId, d.occurredAt);
       // A Wise transfer and its bank top-up are one spend (even in different currencies).
       await mergeWiseLegs(db, userId, ins.data.id);
       // A final bill settles an earlier deposit hold from the same merchant.

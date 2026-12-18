@@ -311,3 +311,13 @@ export const xeroReceipt: IncomingEmail = {
   ...base, messageId: "xrec", from: "Pat Lee <messaging-service@post.xero.com>", subject: "Receipt for Sam Tan for SGD 2,345.60 from ACME INTERIORS PTE. LTD.", date: "2026-12-14T01:13:54Z",
   text: "Hi,\n\nAttached is a receipt for your payment of SGD 2,345.60. No action required.\n\nIf you have any questions, please let us know.\n\nThanks,\nACME INTERIORS PTE. LTD.",
 };
+
+// One ride charged in two parts: the upfront fare at booking, the rest when it ended.
+const uobGrabCard = (amount: string, ref: string) =>
+  `A transaction of SGD ${amount} was made with your UOB Card ending 1111 on 16/12/26 at Grab* ${ref}. If unauthorised, call 24/7 Fraud Hotline now\n\nUOB EMAIL DISCLAIMER: Any person receiving this email shall treat this email as confidential.`;
+export const uobGrabUpfront: IncomingEmail = { ...base, messageId: "ug1", from: "unialerts@uobgroup.com", subject: "UOB - Transaction Alert", date: "2026-12-16T08:58:46Z", text: uobGrabCard("25.40", "A-A1111AAAAAAAAV") };
+export const uobGrabRest: IncomingEmail = { ...base, messageId: "ug2", from: "unialerts@uobgroup.com", subject: "UOB - Transaction Alert", date: "2026-12-16T09:50:03Z", text: uobGrabCard("5.60", "A-A1111AAAAAAAAV") };
+export const grabRideSplit: IncomingEmail = {
+  ...base, messageId: "gr2", from: "Grab <no-reply@grab.com>", subject: "Your Grab E-Receipt", date: "2026-12-16T09:50:37Z",
+  text: " Grab E-Receipt\n\n| |\n\n| |\n| Standard | Car or taxi | |\n\n| |\n| Hope you enjoyed your ride! Picked up on 16 December 2026 Booking ID: A-A2222BBBBBBBBV | |\n\n| |\n\n| |\n| Total Paid | S$31.00 |\n\nBreakdown\n\n| Fare | 28.90 |\n| Platform & partner fee | 1.20 |\n| Fuel Surcharge | 0.90 |\n\n| Total Paid | 31.00 |\n\n| Passenger Sam Tan Profile PERSONAL | Paid by |\n| | 1111 | 31.00 |\n",
+};

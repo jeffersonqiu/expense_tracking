@@ -6,7 +6,7 @@ import { displayMerchant, merchantKey } from "../pipeline/categorize";
 import { fxRate, toBase } from "./fx";
 import { mergeWiseLegs, settleWiseTopUps } from "./wise";
 import { applyReversal, resolveHolds } from "./holds";
-import { cardDigits, dedupeCandidates, ingestEmail } from "./ingest";
+import { cardDigits, dedupeCandidates, foldSplitCharges, ingestEmail } from "./ingest";
 import { findDuplicate } from "../pipeline/dedupe";
 
 /**
@@ -89,6 +89,7 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
         await dedupeCandidates(db, userId, t.occurredAt, row.id));
       if (dup.action === "merge") await db.rpc("merge_duplicate", { a: row.id, b: dup.with });
       else if (dup.action === "likely") await db.from("transactions").update({ likely_duplicate_of: dup.of }).eq("id", row.id).eq("user_id", userId);
+      else await foldSplitCharges(db, userId, t.occurredAt);
     }
     if (t.kind === "card_payment") {
       // The bank's "paid" alert and the card's "payment received" are the same payment.
