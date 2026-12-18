@@ -498,3 +498,33 @@ describe("emails arriving in any order", () => {
     expect(findDuplicate({ ...alert, occurredAt: "2026-12-13T08:00:00Z" }, [receipt])).toEqual({ action: "none" });
   });
 });
+
+describe("invoice, payment, receipt", () => {
+  it("an invoice is a request to pay, not spend", () => {
+    expect(runParsers(F.xeroInvoice)).toEqual({ type: "ignored", parser: "xero", reason: "payment request" });
+  });
+  it("any sender's invoice asking for payment is skipped before the AI", async () => {
+    const ai: Decider = { name: "fake", extract: async () => { throw new Error("AI should not be asked"); }, decide: async () => { throw new Error("no"); } };
+    const out = await processEmail({ ...F.xeroInvoice, from: "billing@contractor.example" }, { ai, knowledge: async () => ({ facts: [], examples: [] }), hasHousehold: false, categories: ["Other"], trips: [] });
+    expect(out).toMatchObject({ status: "ignored", reason: "payment request", drafts: [] });
+  });
+  it("a receipt for a payment or a paid invoice is not a request", async () => {
+    const { isPaymentRequest } = await import("../src/lib/pipeline/text");
+    expect(isPaymentRequest(F.xeroReceipt)).toBe(false);
+    expect(isPaymentRequest({ subject: "ORDER Invoice 10091927", text: "We have successfully received your payment/deposit. Amount due 0" })).toBe(false);
+    expect(isPaymentRequest({ subject: "Your SP bill is ready", text: "Amount due $86.00, due date 20 Dec" })).toBe(false);
+  });
+  it("Xero's receipt two days after the PayNow is the same payment", () => {
+    const rec = txn(F.xeroReceipt);
+    expect(rec).toMatchObject({ role: "receipt", amount: 2345.6, currency: "SGD", merchantRaw: "ACME INTERIORS PTE. LTD" });
+    const pay = txn(F.uobPaynowAcme);
+    const paid = { id: "u", status: "confirmed" as const, occurredAt: pay.occurredAt, amount: pay.amount, currency: pay.currency, role: pay.role, merchantKey: merchantKey(pay.merchantRaw) };
+    expect(findDuplicate({ occurredAt: rec.occurredAt, amount: rec.amount, currency: rec.currency, role: rec.role, merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
+      .toEqual({ action: "merge", with: "u" });
+    // A different amount days later is a different payment.
+    expect(findDuplicate({ occurredAt: rec.occurredAt, amount: 1000, currency: "SGD", role: "receipt", merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
+      .toEqual({ action: "likely", of: "u" });
+    expect(findDuplicate({ occurredAt: "2026-12-25T01:00:00Z", amount: rec.amount, currency: "SGD", role: "receipt", merchantKey: merchantKey(rec.merchantRaw) }, [paid]))
+      .toEqual({ action: "none" });
+  });
+});

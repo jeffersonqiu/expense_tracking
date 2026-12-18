@@ -119,6 +119,18 @@ export function isBankSender(from: string): boolean {
   return BANKS.some((d) => fromDomain(from, d));
 }
 
+/**
+ * An invoice or payment request: money asked for, not yet paid ("The amount outstanding of
+ * SGD 4,190.25 is due on 25 November"). The payment shows up later as its own email.
+ * Bills are left out: a bill email can be the only record of a GIRO payment.
+ */
+export function isPaymentRequest(e: { subject: string; text: string }): boolean {
+  const t = flatten(e.subject + " " + e.text.slice(0, 4000));
+  if (!/\b(invoice|payment request|request for payment|request to pay)\b/i.test(e.subject)) return false;
+  if (/\b(receipt for your payment|payment (?:received|successful|confirmed)|thank you for your payment|received your payment|has been paid|amount paid|paid on|paid in full)\b/i.test(t)) return false;
+  return /\b(amount outstanding|outstanding of|amount due|balance due|is due on|due date|due \d{1,2} \w{3}|payment due|pay (?:now|online)|view (?:full )?invoice and pay)\b/i.test(t);
+}
+
 /** Any money-looking token, e.g. "S$12.30", "SGD 5", "13.50 SGD", "Rp294,500.00". */
 export const MONEY_RE =
   /(?:\b(?:SGD|USD|IDR|EUR|GBP|MYR|JPY|AUD)\s?\d[\d,]*(?:\.\d{1,2})?\b|(?:S\$|US\$|A\$|Rp|RM|€|£|¥|\$)\s?\d[\d,]*(?:\.\d{1,2})?|\b\d[\d,]*\.\d{2}\s?(?:SGD|USD|IDR|EUR|GBP|MYR)\b)/;

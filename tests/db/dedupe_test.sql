@@ -71,4 +71,31 @@ select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ee
 select public.merge_duplicate('d0000000-0000-0000-0000-000000000009', 'd0000000-0000-0000-0000-000000000010') is null as ok \gset
 \if :ok \else \echo 'FAIL cross-user merge' \q \endif
 reset role;
+
+-- 0033: invoice (accepted), PayNow (accepted), the shop's receipt two days later (accepted).
+insert into public.source_emails(id, user_id, gmail_message_id, from_address, subject, received_at, body_text, status, parser) values
+  ('e0000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-0000000000dd', 'xi', 'Pat <messaging-service@post.xero.com>', 'Invoice AI-INV-0001 from ACME INTERIORS PTE. LTD. for Sam Tan', '2026-11-18T01:44:56Z', 'The amount outstanding of SGD 2,345.60 is due on 25 November 2026. View full invoice and pay', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-0000000000dd', 'xp', 'unialerts@uobgroup.com', 'UOB Personal Internet Banking Notification Alerts', '2026-12-12T04:18:41Z', 'You made a PayNow transfer of SGD 2345.60 to ACME INTERIORS PTE (UEN ending 111X)', 'transaction', 'uob'),
+  ('e0000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-0000000000dd', 'xr', 'Pat <messaging-service@post.xero.com>', 'Receipt for Sam Tan for SGD 2,345.60 from ACME INTERIORS PTE. LTD.', '2026-12-14T01:13:54Z', 'Attached is a receipt for your payment of SGD 2,345.60. No action required.', 'transaction', null),
+  ('e0000000-0000-0000-0000-000000000024', '00000000-0000-0000-0000-0000000000dd', 'gi', 'Shop <orders@shop.example>', 'ORDER Invoice 10091927', '2026-12-01T01:00:00Z', 'We have successfully received your payment. Amount due 0', 'transaction', null);
+insert into public.transactions(id, user_id, source_email_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, payment_method) values
+  ('d0000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000021', 'xi:0', '2026-11-18T01:44:56Z', 2345.60, 'SGD', 2345.60, 'spend', 'ACME INTERIORS PTE. LTD.', 'Acme Interiors Pte. Ltd.', 'acme interiors', 'receipt', 'confirmed', null),
+  ('d0000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000022', 'xp:0', '2026-12-12T04:18:00Z', 2345.60, 'SGD', 2345.60, 'spend', 'ACME INTERIORS PTE', 'ACME INTERIORS PTE', 'acme interiors', 'rail', 'confirmed', 'UOB PayNow a/c 1111'),
+  ('d0000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000023', 'xr:0', '2026-12-14T01:13:54Z', 2345.60, 'SGD', 2345.60, 'spend', 'ACME INTERIORS PTE. LTD.', 'Acme Interiors Pte. Ltd.', 'acme interiors', 'receipt', 'confirmed', null),
+  ('d0000000-0000-0000-0000-000000000024', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000024', 'gi:0', '2026-12-01T01:00:00Z', 80, 'SGD', 80, 'spend', 'Shop', 'Shop', 'shop', 'receipt', 'confirmed', null);
+
+\i supabase/migrations/0033_requests_and_late_receipts.sql
+\i supabase/migrations/0033_requests_and_late_receipts.sql
+
+select (status = 'rejected' and duplicate_of is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000021' \gset
+\if :ok \else \echo 'FAIL invoice still counted' \q \endif
+select count(*) = 1 as ok from public.transactions where id in ('d0000000-0000-0000-0000-000000000022', 'd0000000-0000-0000-0000-000000000023') and status <> 'rejected' \gset
+\if :ok \else \echo 'FAIL payment and its receipt not one row' \q \endif
+select (status = 'confirmed' and occurred_at = '2026-12-12T04:18:00Z' and amount = 2345.60 and merchant = 'Acme Interiors Pte. Ltd.' and payment_method = 'UOB PayNow a/c 1111') as ok
+  from public.transactions where id = 'd0000000-0000-0000-0000-000000000023' \gset
+\if :ok \else \echo 'FAIL kept row: receipt name, payment date' \q \endif
+select (status = 'confirmed') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000024' \gset
+\if :ok \else \echo 'FAIL paid invoice set aside' \q \endif
+select count(*) = 1 as ok from public.source_emails where reason = 'payment request' \gset
+\if :ok \else \echo 'FAIL invoice email not marked' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

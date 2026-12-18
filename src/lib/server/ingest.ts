@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IncomingEmail } from "../pipeline/types";
 import { processEmail, type ProcessOutcome } from "../pipeline/process";
 import { householdPotFor, tripBucketFor } from "../pipeline/categorize";
-import { capturedAlready, findDuplicate, last4Of, LIKELY_WINDOW_MS, type ExistingTxn } from "../pipeline/dedupe";
+import { capturedAlready, findDuplicate, last4Of, LOOKUP_WINDOW_MS, type ExistingTxn } from "../pipeline/dedupe";
 import { OpenRouterHaiku } from "../ai/openrouter";
 import { GuardedDecider } from "../ai/budget";
 import { JevDecider } from "../ai/jev";
@@ -58,7 +58,7 @@ export async function dedupeCandidates(db: SupabaseClient, userId: string, at: s
   const near = await db.from("transactions")
     .select("id, occurred_at, amount, currency, source_role, merchant_key, status, kind, payment_method")
     .eq("user_id", userId).is("duplicate_of", null).neq("status", "rejected").in("source_role", ["receipt", "rail"])
-    .gte("occurred_at", new Date(t - LIKELY_WINDOW_MS).toISOString()).lte("occurred_at", new Date(t + LIKELY_WINDOW_MS).toISOString());
+    .gte("occurred_at", new Date(t - LOOKUP_WINDOW_MS).toISOString()).lte("occurred_at", new Date(t + LOOKUP_WINDOW_MS).toISOString());
   if (near.error) throw near.error;
   const rows = (near.data ?? []).filter((r) => r.id !== excludeId);
   // Paired = already has its counterpart of the other kind (receipt <-> alert) folded in.

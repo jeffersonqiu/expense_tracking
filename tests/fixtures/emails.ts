@@ -297,3 +297,17 @@ export const linkReceipt: IncomingEmail = {
   ...base, messageId: "link1", from: "Link <notifications@link.com>", subject: "Your QuillAI, Inc receipt", date: "2026-11-29T14:29:17Z",
   text: "QuillAI, Inc\n$20.00\nCharged S$26.84 using 1 USD = 1.3420 SGD\nView purchase : https://app.link.com/view?x\n\nYou’ll see a charge from LINK.COM* QUILLAI, on your statement.\nDate\n\nNovember 29, 2026\n\nPayment method\n\nVisa •••• 1234\n\nReceipt number\n\n1111-2222 (Download) (https://dashboard.stripe.com/receipts/x)\n\nSold through Link",
 };
+
+// A contractor billing through Xero, paid by PayNow (shapes as received; names and numbers changed).
+export const xeroInvoice: IncomingEmail = {
+  ...base, messageId: "xinv", from: "Pat Lee <messaging-service@post.xero.com>", subject: "Invoice AI-INV-0001 from ACME INTERIORS PTE. LTD. for Sam Tan", date: "2026-11-18T01:44:56Z",
+  text: "  Invoice AI-INV-0001 from ACME INTERIORS PTE. LTD. for Sam Tan\n\n                                  ACME INTERIORS PTE. LTD.\n\n                                  $2,345.60\n\n                                      SGD\n\n                                  Due 25 Nov 2026\n\n                                  Invoice #: AI-INV-0001\n\n                                           View Invoice\n\n                                            Hi ,\n\nHere's invoice AI-INV-0001 for SGD 2,345.60.\n\nThe amount outstanding of SGD 2,345.60 is due on 25 November 2026.\n\nView your bill online: https://in.xero.com/x\n\nIf you have any questions, please let us know.\n\nThanks,\nACME INTERIORS PTE. LTD.\n\n Amount Due\n SGD 2,345.60\n\n                                       View full invoice and pay\n",
+};
+export const uobPaynowAcme: IncomingEmail = {
+  ...base, messageId: "uobacme", from: "unialerts@uobgroup.com", subject: "UOB Personal Internet Banking Notification Alerts", date: "2026-12-12T04:18:41Z",
+  text: "You made a PayNow transfer of SGD 2345.60 to ACME INTERIORS PTE (UEN ending 111X) on your a/c ending 1111 at 12:18PM SGT, 12 Dec 26. If unauthorised, call UOB 24/7 Fraud Hotline.\n\nUOB EMAIL DISCLAIMER: Any person receiving this email shall treat this email as confidential.",
+};
+export const xeroReceipt: IncomingEmail = {
+  ...base, messageId: "xrec", from: "Pat Lee <messaging-service@post.xero.com>", subject: "Receipt for Sam Tan for SGD 2,345.60 from ACME INTERIORS PTE. LTD.", date: "2026-12-14T01:13:54Z",
+  text: "Hi,\n\nAttached is a receipt for your payment of SGD 2,345.60. No action required.\n\nIf you have any questions, please let us know.\n\nThanks,\nACME INTERIORS PTE. LTD.",
+};

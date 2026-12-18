@@ -1,5 +1,5 @@
 import type { IncomingEmail, ParseResult, Parser, ParsedTxn } from "./types";
-import { compactBody, currencyFromSymbol, flatten, fromDomain, parseAmountFor, parseSgtDate, plausibleAmount } from "./text";
+import { compactBody, currencyFromSymbol, flatten, fromDomain, isPaymentRequest, parseAmountFor, parseSgtDate, plausibleAmount } from "./text";
 
 const ok = (parser: string, txns: ParsedTxn[]): ParseResult => ({ type: "transaction", parser, txns });
 const ignore = (parser: string, reason: string): ParseResult => ({ type: "ignored", parser, reason });
@@ -487,6 +487,26 @@ export const citi: Parser = {
 };
 
 // ---------------------------------------------------------------------------
+// Xero (messaging-service@post.xero.com), sent for the business that bills you:
+//   "Invoice INV-1 from ACME PTE. LTD. for You" -> a request to pay, not spend;
+//   "Receipt for You for SGD 4,190.25 from ACME PTE. LTD." -> the payment, confirmed.
+// ---------------------------------------------------------------------------
+export const xero: Parser = {
+  id: "xero",
+  matches: (e) => fromDomain(e.from, "post.xero.com"),
+  parse(e) {
+    const r = /^Receipt for .+? for ([A-Z]{3}) ([\d,]+(?:\.\d{1,2})?) from (.+?)\.?\s*$/i.exec(e.subject.trim());
+    if (r) {
+      const mo = money(r[1], r[2]);
+      if (!mo) return ignore("xero", "unreadable amount");
+      return ok("xero", [{ ...mo, occurredAt: e.date, kind: "spend", merchantRaw: r[3]!, counterpartyType: "business", role: "receipt" }]);
+    }
+    if (isPaymentRequest(e)) return ignore("xero", "payment request");
+    return { type: "unknown" };
+  },
+};
+
+// ---------------------------------------------------------------------------
 // HSBC card alerts (HSBC.Bank.Singapore.Limited@notification.hsbc.com.hk), a table:
 //   "Card Number | XXXX-XXXX-XXXX-1234 | Transaction Date | 13/DEC/2026 | Transaction Time | 14:44:57 |
 //    Transaction Amount | USD24.50 | Description | NIMBUS |"
@@ -575,7 +595,7 @@ export const link: Parser = {
   },
 };
 
-export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, hsbc, link];
+export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, hsbc, xero, link];
 
 export function runParsers(email: IncomingEmail): ParseResult {
   for (const p of PARSERS) {

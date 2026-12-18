@@ -35,6 +35,13 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
       fixed++;
       continue;
     }
+    if (r.type === "ignored" && r.reason === "payment request") {
+      // An invoice is not spend; its payment comes as its own email. Kept as rejected.
+      await db.from("transactions").update({ status: "rejected", likely_duplicate_of: null }).eq("id", row.id).eq("user_id", userId);
+      await db.from("source_emails").update({ parser: r.parser, status: "ignored", reason: r.reason }).eq("id", e.id).eq("user_id", userId);
+      fixed++;
+      continue;
+    }
     if (r.type === "ignored") {
       // A reader now knows this email isn't a spend (e.g. a Wise balance top-up).
       await db.from("transactions").delete().eq("id", row.id).eq("user_id", userId);

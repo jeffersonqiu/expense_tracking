@@ -2,7 +2,7 @@ import type { IncomingEmail, ParsedTxn } from "./types";
 import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
-import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold, isBankSender } from "./text";
+import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold, isBankSender, isPaymentRequest } from "./text";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey, tripBucketFor } from "./categorize";
 
 export interface ProcessContext {
@@ -104,6 +104,8 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
     const f = prefilter(email);
     if (!f.pass) return { status: "rejected", parser: null, reason: f.reason, drafts: [] };
     if (!looksTransactional(email)) return { status: "rejected", parser: null, reason: "no amount or payment words", drafts: [] };
+    // Asked to pay, not paid yet: the payment arrives as its own email.
+    if (isPaymentRequest(email)) return { status: "ignored", parser: null, reason: "payment request", drafts: [] };
     if (!ctx.ai) return { status: "needs_review", parser: null, reason: "unknown sender; AI off or over budget", drafts: [] };
 
     const x = await ctx.ai.extract(email);
