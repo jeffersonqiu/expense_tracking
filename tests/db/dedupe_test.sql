@@ -168,4 +168,28 @@ select (likely_duplicate_of is null) as ok from public.transactions where id = '
 \if :ok \else \echo 'FAIL different-amount flag kept' \q \endif
 select (likely_duplicate_of = 'd0000000-0000-0000-0000-000000000053') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000054' \gset
 \if :ok \else \echo 'FAIL real possible duplicate cleared' \q \endif
+-- 0037: Grooming and Fashion; one haircut via a payment processor; Coinhako deposits are transfers.
+delete from public.categories where user_id = '00000000-0000-0000-0000-0000000000dd' and name in ('Fashion', 'Grooming');
+insert into public.source_emails(id, user_id, gmail_message_id, from_address, subject, received_at, body_text, status, parser) values
+  ('e0000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-0000000000dd', '1a2b24403f0e7943', 'unialerts@uobgroup.com', 'UOB', '2026-12-26T12:12:09Z', 'PayNow', 'transaction', 'uob'),
+  ('e0000000-0000-0000-0000-000000000062', '00000000-0000-0000-0000-0000000000dd', 'other-fomo', 'unialerts@uobgroup.com', 'UOB', '2026-12-20T12:12:09Z', 'PayNow', 'transaction', 'uob');
+insert into public.transactions(id, user_id, source_email_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, payment_method, allocation, description) values
+  ('d0000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000061', 'f1', '2026-12-26T12:12:00Z', 10.00, 'SGD', 10.00, 'spend', 'FOMO PAY PTE. LTD.', 'FOMO PAY PTE. LTD.', 'fomo pay pte. ltd.', 'rail', 'pending', 'UOB PayNow a/c 1111', 'personal', null),
+  ('d0000000-0000-0000-0000-000000000062', '00000000-0000-0000-0000-0000000000dd', 'e0000000-0000-0000-0000-000000000062', 'f2', '2026-12-20T12:12:00Z', 10.00, 'SGD', 10.00, 'spend', 'FOMO PAY PTE. LTD.', 'FOMO PAY PTE. LTD.', 'fomo pay pte. ltd.', 'rail', 'pending', 'UOB PayNow a/c 1111', 'personal', null),
+  ('d0000000-0000-0000-0000-000000000063', '00000000-0000-0000-0000-0000000000dd', null, 'c1', '2026-10-25T11:00:00Z', 300.00, 'SGD', 300.00, 'investment', 'SBI COINHAKO TECH PL', 'SBI COINHAKO TECH PL', 'sbi coinhako tech pl', 'rail', 'confirmed', 'UOB PayNow a/c 1111', 'investment', null),
+  ('d0000000-0000-0000-0000-000000000064', '00000000-0000-0000-0000-0000000000dd', null, 'c2', '2026-08-30T13:00:00Z', 200.00, 'SGD', 200.00, 'spend', 'HAKO TECHNOLOGY PL', 'HAKO TECHNOLOGY PL', 'hako technology pl', 'rail', 'pending', 'UOB PayNow a/c 1111', 'personal', null),
+  ('d0000000-0000-0000-0000-000000000065', '00000000-0000-0000-0000-0000000000dd', null, 'c3', '2026-10-26T07:02:00Z', 50.00, 'SGD', 50.00, 'investment', 'Coinhako', 'Coinhako', 'coinhako', 'receipt', 'confirmed', 'Coinhako Wallet', 'investment', 'Buy 0.0005 BTC');
+\i supabase/migrations/0037_grooming_fashion_coinhako.sql
+\i supabase/migrations/0037_grooming_fashion_coinhako.sql
+select count(*) = 2 and count(distinct sort_order) = 2 as ok from public.categories where user_id = '00000000-0000-0000-0000-0000000000dd' and name in ('Fashion', 'Grooming') \gset
+\if :ok \else \echo 'FAIL Fashion/Grooming not added once' \q \endif
+select (c.name = 'Grooming') as ok from public.transactions t join public.categories c on c.id = t.category_id where t.id = 'd0000000-0000-0000-0000-000000000061' \gset
+\if :ok \else \echo 'FAIL haircut not Grooming' \q \endif
+select (category_id is null) as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000062' \gset
+\if :ok \else \echo 'FAIL other FOMO Pay spend recategorised' \q \endif
+select count(*) = 2 as ok from public.transactions where id in ('d0000000-0000-0000-0000-000000000063', 'd0000000-0000-0000-0000-000000000064')
+  and kind = 'transfer' and status = 'confirmed' and allocation = 'personal' and description = 'Coinhako top-up' \gset
+\if :ok \else \echo 'FAIL Coinhako deposit not a transfer' \q \endif
+select (kind = 'investment') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000065' \gset
+\if :ok \else \echo 'FAIL Coinhako BTC buy touched' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

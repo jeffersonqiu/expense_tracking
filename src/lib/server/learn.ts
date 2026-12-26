@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { openRouterJson } from "../ai/openrouter";
 import { env } from "../env";
+import { isPaymentProcessor } from "../pipeline/categorize";
 
 /**
  * Weekly learning loop. Claude Sonnet 5.5 reads the last 3 weeks of review
@@ -125,7 +126,9 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
     user_categories: categories,
     current_facts: facts,
     decisions: decisions.map((r) => ({
-      when: r.local_time, merchant: r.merchant, amount: `${r.currency} ${r.amount}`, paid_to: r.counterparty_type,
+      when: r.local_time,
+      // Only the payment processor is known, not the shop: nothing to learn about the merchant.
+      merchant: r.merchant && isPaymentProcessor(r.merchant) ? `${r.merchant} (payment processor; shop unknown)` : r.merchant, amount: `${r.currency} ${r.amount}`, paid_to: r.counterparty_type,
       payment: r.payment_method, excerpt: r.snippet?.slice(0, 200),
       ai_suggested: r.suggested,
       user_chose: { category: r.final_category, allocation: r.final_allocation, pot: r.final_pot, project: r.final_project, trip: r.final_trip, trip_bucket: r.final_trip_bucket },
@@ -162,6 +165,7 @@ export async function learnForUser(db: SupabaseClient, userId: string): Promise<
         allocation: u.allocation && ALLOC.includes(u.allocation) ? u.allocation : null,
         pot: u.pot && POTS.includes(u.pot) ? u.pot : null,
       };
+      if (["merchant", "brand"].includes(clean.subject_type) && isPaymentProcessor(clean.subject)) continue;
       if (u.op === "add" && clean.subject && clean.statement) {
         await db.from("knowledge_facts").insert({ user_id: userId, ...clean, support: Math.max(1, clampDelta(u.support_delta)), contradictions: clampDelta(u.contradiction_delta), source: "learned", last_seen_at: now });
         added++;

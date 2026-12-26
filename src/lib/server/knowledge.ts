@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Knowledge, PastDecision } from "../ai/types";
-import { merchantKey } from "../pipeline/categorize";
+import { isPaymentProcessor, merchantKey } from "../pipeline/categorize";
 
 const MAX_FACTS = 12;
 const MAX_EXAMPLES = 8;
@@ -12,6 +12,8 @@ function tokens(s: string): Set<string> {
 
 /** Jaccard overlap of merchant words: "ritz carlton jkt" ~ "ritz carlton bali". */
 export function similarity(a: string, b: string): number {
+  // "FOMO PAY PTE. LTD." could be any shop: a haircut once is not a haircut every time.
+  if (isPaymentProcessor(a) || isPaymentProcessor(b)) return 0;
   const A = tokens(a);
   const B = tokens(b);
   if (!A.size || !B.size) return 0;

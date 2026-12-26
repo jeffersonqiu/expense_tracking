@@ -38,3 +38,13 @@ describe("knowledge retrieval", () => {
     expect(k.examples[0]).toMatchObject({ merchant: "RITZ CARLTON SG", correction: "user corrected AI: allocation work -> personal" });
   });
 });
+
+describe("payment processor names", () => {
+  it("a past haircut paid via FOMO Pay doesn't make the next FOMO Pay spend a haircut", () => {
+    expect(similarity("FOMO PAY PTE. LTD.", "FOMO PAY PTE. LTD.")).toBe(0);
+    const k = rankKnowledge({ merchantRaw: "FOMO PAY PTE. LTD.", counterparty: "business" },
+      [fact("fomo pay pte. ltd.", "FOMO Pay is Grooming")], [log("FOMO PAY PTE. LTD.", { final_category: "Grooming", corrected_category: true })]);
+    expect(k.facts).toEqual([]);
+    expect(k.examples).toEqual([]);
+  });
+});

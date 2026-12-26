@@ -10,6 +10,16 @@ export function merchantKey(raw: string): string {
   return s || raw.toLowerCase().trim();
 }
 
+// Payment processors that many shops use. A descriptor that names only the processor
+// ("FOMO PAY PTE. LTD.", "STRIPE PAYMENTS SING") says nothing about the shop, so it is
+// never learned from or matched to past decisions.
+const PROCESSORS = new Set(["fomo pay", "fomopay", "stripe payments", "stripe", "hitpay", "2c2p", "adyen", "red dot payment", "ipay88", "xendit", "midtrans", "qashier", "sumup", "nets", "paypal"]);
+const COMPANY = /\b(pte|ltd|private|limited|sing|singapore|sg|pl|co|inc)\b/g;
+export function isPaymentProcessor(raw: string): boolean {
+  const s = raw.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(COMPANY, " ").replace(/\s+/g, " ").trim();
+  return PROCESSORS.has(s);
+}
+
 /** Friendly display name. */
 export function displayMerchant(raw: string): string {
   const s = raw.replace(/^Qashier-/i, "").replace(/\s+/g, " ").trim();
@@ -19,6 +29,8 @@ export function displayMerchant(raw: string): string {
 const RULES: Array<[RegExp, string]> = [
   [/\b(insurance|prudential|axa|singlife|ntuc income|income insurance|aia|great eastern|manulife|aviva|fwd|tokio marine|hsbc life|chubb|msig|etiqa|sompo|allianz|careshield|medishield|eldershield)\b/, "Insurance"],
   [/coinhako|crypto|btc/, "Invest"],
+  // Before Food: "hair bar", "nail cafe".
+  [/\b(barber|barbers|barbershop|haircut|hair|salon|nail|nails|manicure|pedicure|lash|brow|waxing)\b/, "Grooming"],
   [/\b(grab \(ride\)|tada|gojek|ryde|comfort|cdg|zig|taxi|ez ?link|simplygo|transitlink|mrt|smrt|sbs|lta|bus|train|kcic|whoosh|ktm|mtr|parking|carpark|petrol|shell|esso|caltex|spc)\b/, "Transport"],
   [/\b(fairprice|ntuc|sheng siong|cold storage|giant|don don donki|redmart|prime supermarket|hao mart)\b/, "Groceries"],
   [/\b(kitchen|cafe|caf|coffee|kopi|teh|restaurant|food|foods|eat|eatery|eating|bistro|bakery|bak kut|chicken|rice|noodle|noodles|mee|western|thai|japanese|korean|chinese|indian|ramen|sushi|hawker|canteen|kopitiam|dining|toast|bar|grill|pizza|burger|mala|hotpot|dim sum|dumpling|bubble tea|boba|mcdonald|kfc|subway|starbucks|ya kun|toast box|old chang kee|grabfood|foodpanda|deliveroo|baan ?thai|jp kr)\b/, "Food"],
@@ -27,7 +39,7 @@ const RULES: Array<[RegExp, string]> = [
   [/\b(netflix|spotify|youtube|disney|apple com|icloud|google one|x subscription|notion|adobe|microsoft)\b/, "Subscription"],
   [/\b(guardian|watsons|clinic|pharmacy|polyclinic|dental|medical|hospital|unity)\b/, "Health"],
   [/\b(furnish\w*|furniture|ikea|metal fabri\w*|hardware|renovation|aircon|plumb\w*)\b/, "House"],
-  [/\b(uniqlo|h&m|zara|cotton on|tommy|north face|nike|adidas)\b/, "Shopping"],
+  [/\b(uniqlo|h&m|zara|cotton on|tommy|north face|nike|adidas|ovs|mango|cos|pull&bear|bershka|massimo dutti|charles & keith|pedro|calzature|shoes)\b/, "Fashion"],
   [/\b(shopee|lazada|amazon|aliexpress|taobao|qoo10|gain city|courts|harvey norman|best denki|challenger|ishopchangi)\b/, "Shopping"],
   [/\b(hotel|hotels|marriott|hilton|hyatt|ritz|carlton|shangri ?la|four seasons|mandarin oriental|accor|novotel|ibis|sofitel|pullman|fairmont|swissotel|ihg|intercontinental|holiday inn|crowne plaza|westin|sheraton|st regis|w hotel|aloft|mercure|airbnb|agoda|booking com|hostel|resort|villa|ryokan|capsule)\b/, "Hotels"],
   [/\b(airline|airlines|airasia|scoot|singapore airlines|sia|jetstar|cathay pacific|garuda|batik|lion air|emirates|qatar|trip com|traveloka|expedia|changi|airport|flight|flights)\b/, "Transport"],

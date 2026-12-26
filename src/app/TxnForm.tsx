@@ -84,7 +84,7 @@ const KIND_LABEL: Record<string, string> = { refund: "Refund", transfer: "Transf
 const CAT_COLORS: Record<string, string> = {
   Food: "#FF9500", Groceries: "#34C759", Transport: "#007AFF", Shopping: "#FF2D55", Bills: "#5AC8FA",
   Subscription: "#5856D6", Health: "#FF3B30", House: "#A2845E", Travel: "#32ADE6", Hotels: "#AF52DE",
-  Clothes: "#FF6482", Entertainment: "#BF5AF2", Invest: "#30B0C7", Work: "#8E8E93", Giving: "#FF375F", Other: "#8E8E93",
+  Clothes: "#FF6482", Fashion: "#FF6482", Grooming: "#FFCC00", Entertainment: "#BF5AF2", Invest: "#30B0C7", Work: "#8E8E93", Giving: "#FF375F", Other: "#8E8E93",
 };
 const monoColor = (cat?: string | null) => (cat && CAT_COLORS[cat]) || "#8E8E93";
 

@@ -3,7 +3,7 @@ import * as F from "./fixtures/emails";
 import { runParsers } from "../src/lib/pipeline/parsers";
 import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
 import { findDuplicate, findSplit, last4Of } from "../src/lib/pipeline/dedupe";
-import { merchantKey, keywordCategory } from "../src/lib/pipeline/categorize";
+import { merchantKey, keywordCategory, isPaymentProcessor } from "../src/lib/pipeline/categorize";
 import { amountAppearsIn, compactBody, labelledAmount, parseAmountFor, parseSgtDate, senderName } from "../src/lib/pipeline/text";
 import type { Decider } from "../src/lib/ai/types";
 
@@ -209,9 +209,19 @@ describe("processEmail", () => {
     const out = await processEmail(email, ctx(ai));
     expect(out.drafts[0]).toMatchObject({ amount: 42.1, currency: "SGD", needsManualAmount: false, merchantRaw: "unknownshop" });
   });
-  it("a PayNow top-up to Coinhako is an investment, never spending", async () => {
-    const out = await processEmail(F.uobPaynowCoinhako, ctx());
-    expect(out.drafts[0]).toMatchObject({ allocation: "investment", kind: "investment", categoryName: "Invest", amount: 2000 });
+  // Standing rule (CLAUDE.md): a deposit into your own Coinhako account is a transfer; the BTC buys are the investment.
+  it("a PayNow top-up to Coinhako is a transfer, neither spending nor investment", async () => {
+    for (const ai of [null, { name: "fake", extract: async () => ({ isTransaction: false, confidence: 0 }),
+      decide: async () => ({ ...NO_DECISION, category: "Invest", categoryConfidence: 0.9, allocation: "investment", allocationConfidence: 0.9 }) } as Decider]) {
+      const out = await processEmail(F.uobPaynowCoinhako, ctx(ai));
+      expect(out.drafts[0]).toMatchObject({ kind: "transfer", allocation: "personal", categoryName: null, amount: 2000, description: "Coinhako top-up" });
+    }
+    const hako = { ...F.uobPaynowCoinhako, messageId: "hako", text: F.uobPaynowCoinhako.text.replace("SBI COINHAKO TECH PL", "HAKO TECHNOLOGY PL") };
+    expect((await processEmail(hako, ctx())).drafts[0]).toMatchObject({ kind: "transfer", merchantRaw: "HAKO TECHNOLOGY PL" });
+  });
+  it("Coinhako's BTC buy from its wallet stays an investment", async () => {
+    const out = await processEmail(F.coinhakoBuy, ctx());
+    expect(out.drafts[0]).toMatchObject({ kind: "investment", paymentMethod: "Coinhako Wallet" });
   });
 
   it("keeps the AI's category ranking for quick picks", async () => {
@@ -567,5 +577,20 @@ describe("possible duplicate needs more than a shared word", () => {
   it("same shop with close amounts or another currency is still flagged", () => {
     expect(findDuplicate({ ...shoes2, amount: 41 }, [shoes])).toEqual({ action: "likely", of: "m" });
     expect(findDuplicate({ ...shoes2, amount: 61.2, currency: "SGD" }, [shoes])).toEqual({ action: "likely", of: "m" });
+  });
+});
+
+describe("Grooming, Fashion and payment processors", () => {
+  it("keyword categories", () => {
+    expect(keywordCategory("HAIR BAR SG")).toBe("Grooming");
+    expect(keywordCategory("The Barber Club")).toBe("Grooming");
+    expect(keywordCategory("UNIQLO ION")).toBe("Fashion");
+    expect(keywordCategory("OVS Milano")).toBe("Fashion");
+    expect(keywordCategory("SHOPEE SINGAPORE")).toBe("Shopping");
+  });
+  it("a processor's name is not a shop: never matched to past decisions", () => {
+    expect(isPaymentProcessor("FOMO PAY PTE. LTD.")).toBe(true);
+    expect(isPaymentProcessor("STRIPE PAYMENTS SING")).toBe(true);
+    expect(isPaymentProcessor("FOMO PAY-HAIR BAR")).toBe(false);
   });
 });

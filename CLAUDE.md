@@ -38,3 +38,22 @@ Moving money into Wise is a transfer. Only Wise spending counts.
   in `processEmail`. Amount-based dedupe skips top-ups. Tests are in tests/wise.test.ts
   and the 0035 block of tests/db/dedupe_test.sql. If Wise adds a new email format,
   extend `isWiseTopUpEmail` and add a fixture.
+
+## Product rule: Coinhako deposits are transfers
+
+A bank payment into Coinhako ("SBI COINHAKO TECH PL", "HAKO TECHNOLOGY PL") moves money
+between the owner's own accounts. It is a **transfer**: not spending, not investment, no
+category, no trip, no Review. The BTC buys paid from the Coinhako wallet are the investment.
+
+- Code: `topUpNote` (src/lib/pipeline/topups.ts), the same path as Wise top-ups, applied in
+  `processEmail` for parsed alerts and alerts the AI reads. Amount dedupe skips these rows.
+  Coinhako's "Your bank deposit has been credited" email is ignored.
+- Tests: tests/pipeline.test.ts, tests/wise.test.ts and the 0037 block of
+  tests/db/dedupe_test.sql. If Coinhako's PayNow name changes, extend `COINHAKO` and the
+  0037-style clean-up.
+
+## Payment processors are not merchants
+
+"FOMO PAY PTE. LTD.", "STRIPE PAYMENTS SING" and similar name only the processor. One
+spend's category says nothing about the next, so `isPaymentProcessor` keeps them out of
+past-decision matching and learned merchant facts.

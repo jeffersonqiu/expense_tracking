@@ -3,7 +3,7 @@ import type { Decider, Knowledge, TripBucket, TripOption } from "../ai/types";
 import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
 import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold, isBankSender, isPaymentRequest } from "./text";
-import { isWiseTopUpTxn, TOP_UP_NOTE } from "./wise";
+import { topUpNote } from "./topups";
 import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey, tripBucketFor } from "./categorize";
 
 export interface ProcessContext {
@@ -78,7 +78,7 @@ export interface ProcessOutcome {
   drafts: Draft[];
 }
 
-const OWN_ON_WEEKENDS = new Set(["Food", "Groceries", "Entertainment", "Shopping"]);
+const OWN_ON_WEEKENDS = new Set(["Food", "Groceries", "Entertainment", "Shopping", "Fashion", "Grooming"]);
 
 /** "Sat 12:29" in Singapore time: helps guess meals vs. other spends. */
 export function sgtWhen(iso: string): string {
@@ -136,16 +136,21 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
     baseConfidence = x.confidence;
   }
 
-  // Standing rule: a bank payment into Wise is a top-up of your own money, never spending,
-  // whichever reader (parser or AI) produced it. See CLAUDE.md "Wise".
-  txns = txns.map((t) => isWiseTopUpTxn({ ...t, merchantKey: merchantKey(t.merchantRaw) })
-    ? { ...t, kind: "transfer" as const, description: [t.description, TOP_UP_NOTE].filter(Boolean).join(" · ") }
-    : t);
+  // Standing rule: a bank payment into your own Wise or Coinhako account is a top-up, never
+  // spending, whichever reader (parser or AI) produced it. See CLAUDE.md product rules.
+  const topUps = new Set<ParsedTxn>();
+  txns = txns.map((t) => {
+    const note = topUpNote({ ...t, merchantKey: merchantKey(t.merchantRaw) });
+    if (!note) return t;
+    const moved: ParsedTxn = { ...t, kind: "transfer", categoryHint: undefined, description: [t.description, note].filter(Boolean).join(" · ") };
+    topUps.add(moved);
+    return moved;
+  });
 
   const drafts: Draft[] = [];
   for (const t of txns) {
     const key = merchantKey(t.merchantRaw);
-    const keywordHint = keywordCategory(t.merchantRaw, t.categoryHint);
+    const keywordHint = topUps.has(t) ? null : keywordCategory(t.merchantRaw, t.categoryHint);
     const utilityHint = isHouseholdUtility(t.merchantRaw);
 
     // Fallback when AI is off: keyword category, utilities as household bills.

@@ -110,4 +110,12 @@ describe("Wise top-ups are transfers on every path", () => {
     const out = await processEmail(F.uobPaynowIndividual, ctx());
     expect(out.drafts[0]!.kind).toBe("spend");
   });
+
+  it("a bank alert to Coinhako read by the AI (no parser) is a transfer, even if the AI says investment", async () => {
+    const coinAi: Decider = { ...tripAi,
+      extract: async () => ({ isTransaction: true, confidence: 0.9, amount: 300, currency: "SGD", merchant: "SBI COINHAKO TECHNOLOGY PTE LTD", kind: "investment" }) };
+    const email = { ...F.uobPaynowWiseJar, from: "alerts@dbs.com", messageId: "dbscoin", subject: "Transaction Alert", text: "Dear Customer, a payment of SGD 300.00 was made from your account ending 1111 to SBI COINHAKO TECHNOLOGY PTE LTD on 17 Dec 2026. If unauthorised, call us." };
+    const out = await processEmail(email, ctx(coinAi));
+    expect(out.drafts[0]).toMatchObject({ kind: "transfer", role: "rail", tripId: null, allocation: "personal", categoryName: null, description: "Coinhako top-up" });
+  });
 });
