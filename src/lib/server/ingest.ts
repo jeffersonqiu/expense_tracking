@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IncomingEmail } from "../pipeline/types";
 import { processEmail, type ProcessOutcome } from "../pipeline/process";
-import { householdPotFor, tripBucketFor } from "../pipeline/categorize";
+import { allocationForCategory, householdPotFor, tripBucketFor } from "../pipeline/categorize";
 import { capturedAlready, findDuplicate, findSplit, last4Of, LOOKUP_WINDOW_MS, type ExistingTxn } from "../pipeline/dedupe";
 import { OpenRouterHaiku } from "../ai/openrouter";
 import { GuardedDecider } from "../ai/budget";
@@ -180,7 +180,7 @@ export async function ingestEmail(
     }, candidates);
 
     const rate = await fxRate(db, d.currency, base, d.occurredAt);
-    let allocation = d.allocation ?? "personal";
+    let allocation = allocationForCategory(d.categoryName, d.allocation ?? "personal", !!householdId);
     if (allocation === "household" && !householdId) allocation = "personal";
     if (allocation === "shared" || (allocation === "trip" && !d.tripId)) allocation = "personal";
     const row = {

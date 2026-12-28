@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { spendValue } from "../format";
 import { planRows, TEMPLATE, type PlanLine, type PlanTxn } from "../plan";
-import { myShare, type SummaryRow } from "./summary";
+import { isSettleUp, myShare, type SummaryRow } from "./summary";
 import { yearStart } from "./context";
 import type { Category } from "./context";
 
@@ -43,6 +43,7 @@ export async function planMonth(db: SupabaseClient, uid: string, householdId: st
   for (const r of data as (SummaryRow & { occurred_at: string; merchant: string | null; household_pot: string | null; giving_kind: string | null; adhoc_bucket_id: string | null })[]) {
     // Household spends count whoever paid; everything else only your own.
     if (r.allocation !== "household" && r.user_id !== uid) continue;
+    if (isSettleUp(r)) continue;
     const value = r.allocation === "personal" || r.allocation === "shared" ? myShare(r) : spendValue(r.kind, r.base_amount == null ? null : Number(r.base_amount));
     if (!value) continue;
     txns.push({ id: r.id, occurred_at: r.occurred_at, merchant: r.merchant, value, allocation: r.allocation, category_id: r.category_id, household_pot: r.household_pot, giving_kind: r.giving_kind, adhoc_bucket_id: r.adhoc_bucket_id });

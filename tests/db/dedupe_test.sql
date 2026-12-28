@@ -192,4 +192,15 @@ select count(*) = 2 as ok from public.transactions where id in ('d0000000-0000-0
 \if :ok \else \echo 'FAIL Coinhako deposit not a transfer' \q \endif
 select (kind = 'investment') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000065' \gset
 \if :ok \else \echo 'FAIL Coinhako BTC buy touched' \q \endif
+-- 0038: Settle-up and Interest; the 'settle' household pot is allowed everywhere.
+\i supabase/migrations/0038_settle_up_interest.sql
+\i supabase/migrations/0038_settle_up_interest.sql
+select count(*) = 2 as ok from public.categories where user_id = '00000000-0000-0000-0000-0000000000dd' and name in ('Settle-up', 'Interest') \gset
+\if :ok \else \echo 'FAIL Settle-up/Interest not added once' \q \endif
+select (select sort_order from public.categories where user_id = '00000000-0000-0000-0000-0000000000dd' and name = 'Other')
+     > (select sort_order from public.categories where user_id = '00000000-0000-0000-0000-0000000000dd' and name = 'Interest') as ok \gset
+\if :ok \else \echo 'FAIL Other should stay last' \q \endif
+select not exists (select 1 from pg_constraint where contype = 'c' and conrelid in ('public.transactions'::regclass, 'public.merchant_rules'::regclass, 'public.knowledge_facts'::regclass)
+  and pg_get_constraintdef(oid) ~ 'allowance' and pg_get_constraintdef(oid) !~ 'settle') as ok \gset
+\if :ok \else \echo 'FAIL an old pot check still blocks settle' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

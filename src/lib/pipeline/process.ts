@@ -4,7 +4,7 @@ import { runParsers } from "./parsers";
 import { looksTransactional, prefilter } from "./filters";
 import { amountAppearsIn, compactBody, labelledAmount, senderName, plausibleAmount, looksLikeHold, isBankSender, isPaymentRequest } from "./text";
 import { topUpNote } from "./topups";
-import { displayMerchant, isHouseholdUtility, keywordCategory, merchantKey, tripBucketFor } from "./categorize";
+import { allocationForCategory, displayMerchant, householdPotFor, isHouseholdUtility, keywordCategory, merchantKey, SETTLE_UP, tripBucketFor } from "./categorize";
 
 export interface ProcessContext {
   /** Facts and similar past decisions relevant to this spend (from the learning loop). */
@@ -199,6 +199,10 @@ export async function processEmail(email: IncomingEmail, ctx: ProcessContext): P
       && OWN_ON_WEEKENDS.has(suggestion.category ?? "") && (suggestion.confidence.allocation ?? 0) < 0.9) {
       suggestion = { ...suggestion, allocation: "personal", confidence: { ...suggestion.confidence, allocation: 0.6 } };
     }
+    const fixed = allocationForCategory(suggestion.category, suggestion.allocation ?? "personal", ctx.hasHousehold);
+    if (fixed !== suggestion.allocation) {
+      suggestion = { ...suggestion, allocation: fixed, pot: fixed === "household" ? householdPotFor(suggestion.category) : null, trip: null, bucket: null };
+    } else if (suggestion.category === SETTLE_UP && fixed === "household") suggestion = { ...suggestion, pot: "settle", trip: null, bucket: null };
 
     drafts.push({
       ...t,

@@ -69,7 +69,22 @@ export function tripBucketFor(category: string | null | undefined): "daily" | "t
   return category === "Hotels" ? "hotels" : category === "Transport" ? "transport" : "daily";
 }
 
+/**
+ * Paying a partner back for household spend she already made. Household, but not counted in
+ * household spending: her spend is counted where it happened. See CLAUDE.md.
+ */
+export const SETTLE_UP = "Settle-up";
+/** Interest paid on money a partner keeps with you: personal, never household. */
+export const INTEREST = "Interest";
+
 /** A household spend's pot follows its category. One-off projects are Ad hoc, not household. */
-export function householdPotFor(category: string | null | undefined): "allowance" | "bills" {
-  return category === "Bills" || category === "Insurance" ? "bills" : "allowance";
+export function householdPotFor(category: string | null | undefined): "allowance" | "bills" | "settle" {
+  return category === SETTLE_UP ? "settle" : category === "Bills" || category === "Insurance" ? "bills" : "allowance";
+}
+
+/** Categories that fix the allocation: Settle-up is household, Interest is personal. */
+export function allocationForCategory(category: string | null | undefined, allocation: string, hasHousehold: boolean): string {
+  if (category === SETTLE_UP) return hasHousehold ? "household" : "personal";
+  if (category === INTEREST && allocation === "household") return "personal";
+  return allocation;
 }

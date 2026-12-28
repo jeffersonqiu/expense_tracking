@@ -350,3 +350,9 @@ export const wiseJarSpendOther: IncomingEmail = {
   text: wiseJarSpend("8.60 EUR spent at Caffe Due by Sam Lee."),
 };
 export const wiseJoinedJar: IncomingEmail = { ...wiseJarTopUp, messageId: "wjoin", subject: "You were added to Trip Pot", text: wiseNote("Sam Lee added you to Trip Pot.") };
+
+// OCBC Google Pay transfer to a person (names masked as OCBC sends them; made-up).
+export const ocbcGooglePayPartner: IncomingEmail = {
+  ...base, messageId: "ocbcgp1", from: "Notifications@ocbc.com", subject: "Your funds transfer via Google Pay is successful", date: "2026-12-26T13:58:06Z",
+  text: "Dear Valued Customer\n\nSGD300.00 was sent to ALEXXX TEXX using his/her mobile number (+XXXXXX1234) from the account you linked to Google Pay.\n\nHere are the details:\nDate of transfer: 26-Dec-2026\nTime of transfer: 9:58 PM SG Time\n\nIf you have any questions, please call our Personal Banking hotline.",
+};

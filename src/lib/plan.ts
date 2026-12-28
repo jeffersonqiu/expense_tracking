@@ -62,6 +62,8 @@ export function sourcesOf(t: PlanTxn): string[] {
 
 /** The line a spend counts toward: a keyword match wins, then the most specific source. */
 export function lineFor(t: PlanTxn, lines: PlanLine[]): PlanLine | null {
+  // Settle-up pays a partner back for household spend counted where she made it.
+  if (t.allocation === "household" && t.household_pot === "settle") return null;
   const m = (t.merchant ?? "").toLowerCase();
   if (m && t.allocation !== "work" && t.allocation !== "investment") {
     // A monthly line only takes monthly spending, so a trip or ad hoc spend never lands in it.

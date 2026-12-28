@@ -84,7 +84,7 @@ const KIND_LABEL: Record<string, string> = { refund: "Refund", transfer: "Transf
 const CAT_COLORS: Record<string, string> = {
   Food: "#FF9500", Groceries: "#34C759", Transport: "#007AFF", Shopping: "#FF2D55", Bills: "#5AC8FA",
   Subscription: "#5856D6", Health: "#FF3B30", House: "#A2845E", Travel: "#32ADE6", Hotels: "#AF52DE",
-  Clothes: "#FF6482", Fashion: "#FF6482", Grooming: "#FFCC00", Entertainment: "#BF5AF2", Invest: "#30B0C7", Work: "#8E8E93", Giving: "#FF375F", Other: "#8E8E93",
+  Clothes: "#FF6482", Fashion: "#FF6482", Grooming: "#FFCC00", "Settle-up": "#64D2FF", Interest: "#8E8E93", Entertainment: "#BF5AF2", Invest: "#30B0C7", Work: "#8E8E93", Giving: "#FF375F", Other: "#8E8E93",
 };
 const monoColor = (cat?: string | null) => (cat && CAT_COLORS[cat]) || "#8E8E93";
 
@@ -121,7 +121,9 @@ export function TxnForm({
   const pickable = categories.filter((c) => c.name !== "Giving" && c.name !== "Invest");
   const idByName = new Map(pickable.map((c) => [c.name, c.id]));
   const ranks = ((txn?.suggestion as { ranks?: string[] } | null)?.ranks ?? []).map((n) => idByName.get(n)).filter((x): x is string => !!x);
-  const quick = [...new Set([txn?.category_id ?? "", ...ranks, ...frequent])]
+  // A transfer to a person may be a settle-up or interest: keep both one tap away.
+  const toPerson = personHint ? ["Settle-up", "Interest"].map((n) => idByName.get(n)).filter((x): x is string => !!x) : [];
+  const quick = [...new Set([txn?.category_id ?? "", ...toPerson, ...ranks, ...frequent])]
     .filter((id) => id && pickable.some((c) => c.id === id)).slice(0, 4);
   const sel = (name: string, value: string, options: { value: string; label: string }[], extra?: React.ReactNode) => (
     <select name={name} defaultValue={value}>

@@ -45,8 +45,8 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
     billsMonth(db, hh.id, start, end, monthRange(shiftMonth(ym, -3)).start),
   ]);
   const billDelta = bills.total - bills.lastMonthTotal;
-  const [{ data: list }, { data: owed }, { data: members }] = await Promise.all([
-    db.from("transactions").select("id, user_id, occurred_at, merchant, amount, currency, kind, reimbursed_at, household_pot")
+  const [{ data: all }, { data: owedAll }, { data: members }] = await Promise.all([
+    db.from("transactions").select("id, user_id, occurred_at, merchant, amount, currency, base_amount, kind, reimbursed_at, household_pot")
       .eq("household_id", hh.id).eq("allocation", "household").eq("status", "confirmed")
       .gte("occurred_at", start).lt("occurred_at", end).order("occurred_at", { ascending: false }),
     db.from("transactions").select("id, user_id, occurred_at, merchant, base_amount, kind, household_pot")
@@ -54,9 +54,14 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
       .is("reimbursed_at", null).neq("user_id", hh.owner_id).order("occurred_at"),
     db.from("profiles").select("id, display_name"),
   ]);
+  // Settle-up (paying a partner back) is listed on its own and never counted as household spend.
+  const settle = (all ?? []).filter((r) => r.household_pot === "settle");
+  const list = (all ?? []).filter((r) => r.household_pot !== "settle");
+  const owed = (owedAll ?? []).filter((r) => r.household_pot !== "settle");
+  const settleTotal = settle.reduce((s, r) => s + (r.kind === "refund" ? -1 : 1) * Number(r.base_amount ?? 0), 0);
   const name = (id: string) => (id === uid ? "You" : (members ?? []).find((m) => m.id === id)?.display_name?.split(" ")[0] ?? "Member");
   const isOwner = hh.owner_id === uid;
-  const owedTotal = (owed ?? []).reduce((s, r) => s + (r.kind === "refund" ? -1 : 1) * Number(r.base_amount ?? 0), 0);
+  const owedTotal = owed.reduce((s, r) => s + (r.kind === "refund" ? -1 : 1) * Number(r.base_amount ?? 0), 0);
   const left = hh.monthly_budget - month.spent;
 
   return (
@@ -96,11 +101,32 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
+      {settle.length > 0 && (
+        <>
+          <h2 className="section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <span>Settle-up</span>
+            <span className="num" style={{ fontWeight: 600 }}>{money(settleTotal, hh.currency)}</span>
+          </h2>
+          <div className="list">
+            {settle.map((r) => (
+              <Link className="row" href={`/transactions/${r.id}`} key={r.id}>
+                <div className="main">
+                  <div className="title">{r.merchant ?? "—"}</div>
+                  <div className="subtitle">{name(r.user_id)} · {sgtDate(r.occurred_at)}</div>
+                </div>
+                <div className="trail num">{money(r.amount, r.currency)}</div>
+                <IconChevronRight className="chev" />
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+
       <h2 className="section-title">{isOwner ? "To reimburse" : "Owed to you"}{owedTotal > 0 && <span className="muted" style={{ fontWeight: 500 }}> · {money(owedTotal, hh.currency)}</span>}</h2>
       <form action={markReimbursed}>
         <div className="list">
-          {(owed ?? []).length === 0 && <div className="row empty">All settled.</div>}
-          {(owed ?? []).map((r) => (
+          {owed.length === 0 && <div className="row empty">All settled.</div>}
+          {owed.map((r) => (
             <label className="row" key={r.id} style={{ cursor: isOwner ? "pointer" : undefined }}>
               {isOwner && <input type="checkbox" name="id" value={r.id} style={{ width: 20, height: 20, accentColor: "var(--tint)" }} />}
               <div className="main">
@@ -111,7 +137,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
             </label>
           ))}
         </div>
-        {isOwner && (owed ?? []).length > 0 && (
+        {isOwner && owed.length > 0 && (
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
             <button className="btn primary">Mark selected as reimbursed</button>
           </div>
@@ -120,8 +146,8 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
 
       <h2 className="section-title">This month</h2>
       <div className="list">
-        {(list ?? []).length === 0 && <div className="row empty">No household spending this month.</div>}
-        {(list ?? []).map((r) => {
+        {list.length === 0 && <div className="row empty">No household spending this month.</div>}
+        {list.map((r) => {
           const inner = (
             <>
               <div className="avatar">{(r.merchant ?? "?").trim().charAt(0).toUpperCase()}</div>

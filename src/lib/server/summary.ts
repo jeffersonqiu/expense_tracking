@@ -2,6 +2,12 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { spendValue } from "../format";
 
+/**
+ * Paying a partner back for household spend she made: shown in Household, never counted as
+ * spending (her spend is counted where it happened). See CLAUDE.md "Settle-up".
+ */
+export const isSettleUp = (r: { allocation: string; household_pot?: string | null }) => r.allocation === "household" && r.household_pot === "settle";
+
 export interface SummaryRow {
   id: string;
   user_id: string;
@@ -11,6 +17,7 @@ export interface SummaryRow {
   kind: string;
   allocation: string;
   category_id: string | null;
+  household_pot?: string | null;
   household_id: string | null;
   reimbursed_at: string | null;
   shared_shares?: { amount: number | string; settled_at: string | null }[];
@@ -128,12 +135,13 @@ export interface MonthSplit {
  * Trips and ad hoc are irregular and tracked by year, so they're shown apart.
  * Work (claimable), investments and card payments are listed but not spending.
  */
-const SPLIT_COLS = "id, user_id, occurred_at, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, reimbursed_at, shared_shares(amount, settled_at)";
+const SPLIT_COLS = "id, user_id, occurred_at, amount, fx_rate, base_amount, kind, allocation, category_id, household_id, household_pot, reimbursed_at, shared_shares(amount, settled_at)";
 const emptySplit = (): MonthSplit => ({ personal: 0, household: 0, giving: 0, trip: 0, adhoc: 0, work: 0, investment: 0, cardPayments: 0, total: 0 });
 
 function addToSplit(s: MonthSplit, r: SummaryRow, uid: string) {
   const base = Number(r.base_amount ?? 0);
   if (r.kind === "card_payment") { if (r.user_id === uid) s.cardPayments += base; return; }
+  if (isSettleUp(r)) return;
   if (r.allocation === "household") { s.household += spendValue(r.kind, base); return; }
   if (r.user_id !== uid) return;
   if (r.allocation === "investment") s.investment += r.kind === "refund" ? -base : r.kind === "investment" || r.kind === "spend" ? base : 0;

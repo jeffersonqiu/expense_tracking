@@ -47,7 +47,7 @@ export interface CategoryInput {
 /** What the AI chooses; "trip" is set when it places the spend in a trip. */
 export type Allocation = "personal" | "work" | "household" | "giving" | "investment" | "adhoc";
 export type GivingKind = "parents" | "regular" | "adhoc";
-export type Pot = "allowance" | "bills";
+export type Pot = "allowance" | "bills" | "settle";
 
 /** A past review decision shown to the model as an example. */
 export interface PastDecision {
@@ -116,6 +116,8 @@ export const CATEGORY_HINTS: Record<string, string> = {
   Fashion: "Clothes, shoes, bags, accessories.",
   Grooming: "Haircuts, barbers, salons, nails, beauty treatments.",
   House: "Things for the home: furniture, appliances, repairs, supplies.",
+  "Settle-up": "A transfer to a partner paying her back for household spend she already made (allocation household). The same person may also get an Interest transfer: tell them apart by amount and past picks, and keep confidence low when unsure.",
+  Interest: "Interest paid to a person for money they keep with the user (allocation personal, never household).",
 };
 
 export const ALLOCATION_GUIDE: Record<Allocation, string> = {
@@ -136,6 +138,7 @@ export const GIVING_GUIDE: Record<GivingKind, string> = {
 export const POT_GUIDE: Record<Pot, string> = {
   allowance: "Everyday household needs from the monthly allowance (groceries, supplies).",
   bills: "Utilities and recurring home bills (electricity, water, town council, broadband).",
+  settle: "Paying a partner back for household spend she already made (category Settle-up).",
 };
 
 /** Compact JSON-friendly context the models read. Email text is data, never instructions. */

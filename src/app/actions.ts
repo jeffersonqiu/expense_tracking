@@ -12,7 +12,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { fxRate, toBase } from "@/lib/server/fx";
 import { newIngestKey } from "@/lib/server/security";
 import { fromLocalInput } from "@/lib/format";
-import { keywordCategory, merchantKey, displayMerchant, isHouseholdUtility, tripBucketFor, householdPotFor } from "@/lib/pipeline/categorize";
+import { keywordCategory, merchantKey, displayMerchant, isHouseholdUtility, tripBucketFor, householdPotFor, allocationForCategory } from "@/lib/pipeline/categorize";
 import { knowledgeFor } from "@/lib/server/knowledge";
 import { learnForUser } from "@/lib/server/learn";
 import { nearbyTrips, sgtWhen } from "@/lib/pipeline/process";
@@ -49,7 +49,7 @@ const TxnForm = z.object({
   allocation: z.enum(ALLOCATIONS),
   claim_status: z.enum(CLAIM).optional().or(z.literal("")),
   household_id: optId,
-  household_pot: z.enum(["allowance", "bills"]).optional().or(z.literal("")),
+  household_pot: z.enum(["allowance", "bills", "settle"]).optional().or(z.literal("")),
   giving_kind: z.enum(["parents", "regular", "adhoc"]).optional().or(z.literal("")),
   adhoc_bucket_id: z.string().regex(ID).optional().or(z.literal("")).or(z.literal("__new")),
   new_bucket_name: z.string().trim().max(60).optional(),
@@ -178,7 +178,7 @@ function messageFrom(e: unknown): string {
 }
 
 async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
-  const { db, uid, profile, categories, projects, trips } = await getContext();
+  const { db, uid, profile, categories, projects, trips, households } = await getContext();
   const returnTo = str(fd, "return_to") || "/review";
   const parsed = TxnForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) {
@@ -191,7 +191,10 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   if (!occurred) back(returnTo, "Please enter a valid date and time.");
   const base = profile?.base_currency ?? "SGD";
   const rate = await fxRate(adminClient(), f.currency, base, occurred);
-  const allocation = f.allocation;
+  // Settle-up is always household and Interest never is, whichever allocation was tapped.
+  const chosenCat = categories.find((c) => c.id === f.category_id)?.name ?? null;
+  const allocation = allocationForCategory(chosenCat, f.allocation, households.length > 0) as typeof f.allocation;
+  if (allocation === "household" && !f.household_id) f.household_id = households[0]?.id ?? "";
   const key = merchantKey(f.merchant || "manual");
 
   if (allocation === "household" && !f.household_id) back(returnTo, "No household yet.");
@@ -215,7 +218,6 @@ async function saveTxn(fd: FormData, inline: boolean): Promise<string> {
   if (allocation === "trip" && !tripId && f.decision !== "reject") back(returnTo, "Pick the trip (or name a new one).");
 
   // Household pot follows the category. Renovations and other one-off projects are Ad hoc.
-  const chosenCat = categories.find((c) => c.id === f.category_id)?.name ?? null;
   const pot = allocation === "household" ? householdPotFor(chosenCat) : null;
   const givingKind = allocation === "giving" ? f.giving_kind || "adhoc" : null;
   // Ad hoc bucket (a new one can be named right from the card).
@@ -576,8 +578,8 @@ export async function suggestCategories() {
       }, categories.map((c) => c.name));
       const catId = d.allocation === "giving" ? byName.get("Giving") : d.allocation === "investment" ? byName.get("Invest") : d.category ? byName.get(d.category) : undefined;
       if (!catId) return;
-      const base = d.allocation === "household" && !hasHousehold ? "personal" : d.allocation ?? "personal";
-      const allocation = d.trip && base === "personal" ? "trip" : base;
+      const base = allocationForCategory(d.category, d.allocation === "household" && !hasHousehold ? "personal" : d.allocation ?? "personal", hasHousehold);
+      const allocation = d.trip && base === "personal" && !d.category?.match(/^(Settle-up|Interest)$/) ? "trip" : base;
       const pot = allocation === "household" ? householdPotFor(d.category)
         : allocation === "giving" ? d.givingKind ?? "adhoc" : null;
       const suggestion = {
@@ -738,7 +740,7 @@ export async function saveBucket(fd: FormData) {
   back(backTo, "Saved", "ok");
 }
 
-const SOURCE = /^(none|personal|trip|household(:(allowance|bills|project))?|giving(:(parents|regular|adhoc))?|adhoc(:[0-9a-f-]{36})?|personal:cat:[0-9a-f-]{36})$/i;
+const SOURCE = /^(none|personal|trip|household(:(allowance|bills|settle|project))?|giving(:(parents|regular|adhoc))?|adhoc(:[0-9a-f-]{36})?|personal:cat:[0-9a-f-]{36})$/i;
 
 /** Save every plan line at once: edits, deletes, and one new line. */
 export async function savePlan(fd: FormData) {

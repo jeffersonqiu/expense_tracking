@@ -57,3 +57,18 @@ category, no trip, no Review. The BTC buys paid from the Coinhako wallet are the
 "FOMO PAY PTE. LTD.", "STRIPE PAYMENTS SING" and similar name only the processor. One
 spend's category says nothing about the next, so `isPaymentProcessor` keeps them out of
 past-decision matching and learned merchant facts.
+
+## Product rule: Settle-up and Interest (transfers to a partner)
+
+Two monthly transfers to the owner's partner are not ordinary spending:
+
+- **Settle-up**: paying her back for household spend she already made. Allocation household,
+  pot `settle`. Listed on its own in Household, but never counted in household or monthly
+  spending or plan lines, because her spend is counted where it happened.
+- **Interest**: interest on money she keeps with him. Allocation personal, never household.
+- The category fixes the allocation (`allocationForCategory`, src/lib/pipeline/categorize.ts),
+  on save, on ingest and in AI suggestions. `isSettleUp` (src/lib/server/summary.ts) keeps
+  settle-ups out of totals.
+- Both go to the same person, so a transfer to a person is never auto-filed by payee: it waits
+  in Review, with Settle-up and Interest in the quick picks. The AI only suggests.
+- Tests: tests/settle.test.ts and the 0038 block of tests/db/dedupe_test.sql.
