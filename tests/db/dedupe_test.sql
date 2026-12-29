@@ -203,4 +203,24 @@ select (select sort_order from public.categories where user_id = '00000000-0000-
 select not exists (select 1 from pg_constraint where contype = 'c' and conrelid in ('public.transactions'::regclass, 'public.merchant_rules'::regclass, 'public.knowledge_facts'::regclass)
   and pg_get_constraintdef(oid) ~ 'allowance' and pg_get_constraintdef(oid) !~ 'settle') as ok \gset
 \if :ok \else \echo 'FAIL an old pot check still blocks settle' \q \endif
+-- 0039: House insurance; the named policy (matched by hash) gets an auto-file rule and its rows move.
+insert into public.households(id, name, owner_id) values ('a0000000-0000-0000-0000-0000000000dd', 'Home', '00000000-0000-0000-0000-0000000000dd') on conflict do nothing;
+insert into public.transactions(id, user_id, client_ref, occurred_at, amount, currency, base_amount, kind, merchant_raw, merchant, merchant_key, source_role, status, payment_method, allocation) values
+  ('d0000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-0000000000dd', 'pr1', '2026-12-29T02:47:00Z', 40.06, 'SGD', 40.06, 'spend', 'Insurer Z9999999', 'Insurer Z9999999', 'insurer z9999999', 'rail', 'pending', 'UOB card 1111', 'personal'),
+  ('d0000000-0000-0000-0000-000000000072', '00000000-0000-0000-0000-0000000000dd', 'pr2', '2026-11-30T02:37:00Z', 40.06, 'SGD', 40.06, 'spend', 'Insurer Z9999999', 'Insurer Z9999999', 'insurer z9999999', 'rail', 'confirmed', 'UOB card 1111', 'personal'),
+  ('d0000000-0000-0000-0000-000000000073', '00000000-0000-0000-0000-0000000000dd', 'pr3', '2026-11-30T02:37:00Z', 120.00, 'SGD', 120.00, 'spend', 'Prudential B1234567', 'Prudential B1234567', 'prudential b1234567', 'rail', 'pending', 'UOB card 1111', 'personal');
+-- The migration names the real policy by hash only; run it with the hash of this made-up one.
+\! sed "s/d458d53b7fc4b6c22aae38a0ffecc318/$(printf 'insurer z9999999' | md5sum | cut -c1-32)/g" supabase/migrations/0039_house_insurance.sql > /tmp/0039_test.sql
+\i /tmp/0039_test.sql
+\i /tmp/0039_test.sql
+select count(*) = 1 as ok from public.categories where user_id = '00000000-0000-0000-0000-0000000000dd' and name = 'House insurance' \gset
+\if :ok \else \echo 'FAIL House insurance not added once' \q \endif
+select count(*) = 2 as ok from public.transactions t join public.categories c on c.id = t.category_id
+ where t.id in ('d0000000-0000-0000-0000-000000000071', 'd0000000-0000-0000-0000-000000000072') and c.name = 'House insurance'
+   and t.allocation = 'household' and t.household_pot = 'bills' and t.status = 'confirmed' and t.household_id = 'a0000000-0000-0000-0000-0000000000dd' \gset
+\if :ok \else \echo 'FAIL policy rows not House insurance' \q \endif
+select (category_id is null and allocation = 'personal' and status = 'pending') as ok from public.transactions where id = 'd0000000-0000-0000-0000-000000000073' \gset
+\if :ok \else \echo 'FAIL another Prudential policy was moved' \q \endif
+select count(*) = 1 as ok from public.merchant_rules where user_id = '00000000-0000-0000-0000-0000000000dd' and merchant_key = 'insurer z9999999' and auto_accept \gset
+\if :ok \else \echo 'FAIL no auto-file rule' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

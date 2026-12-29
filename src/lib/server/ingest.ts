@@ -115,6 +115,9 @@ export async function ingestEmail(
     db.from("household_members").select("household_id").eq("user_id", userId).limit(1),
     db.from("trips").select("id, name, kind, start_date, end_date").eq("user_id", userId).order("start_date", { ascending: false }).limit(50),
   ]);
+  // Merchants the user files the same way every time (e.g. one insurance policy): auto-filed, no Review.
+  const rulesRes = await db.from("merchant_rules").select("merchant_key, category_id").eq("user_id", userId).eq("auto_accept", true).not("category_id", "is", null);
+  const autoRules = new Map((rulesRes.data ?? []).map((r) => [r.merchant_key as string, r.category_id as string]));
   const householdId: string | null = ownHh.data?.[0]?.id ?? memberHh.data?.[0]?.household_id ?? null;
   const categories = catRes.data ?? [];
   const catByName = new Map(categories.map((c) => [c.name as string, c.id as string]));
@@ -180,9 +183,12 @@ export async function ingestEmail(
     }, candidates);
 
     const rate = await fxRate(db, d.currency, base, d.occurredAt);
-    let allocation = allocationForCategory(d.categoryName, d.allocation ?? "personal", !!householdId);
+    const ruleCat = d.kind === "spend" ? autoRules.get(d.merchantKey) : undefined;
+    const ruleName = ruleCat ? categories.find((c) => c.id === ruleCat)?.name as string | undefined : undefined;
+    if (ruleName) d.categoryName = ruleName;
+    let allocation = allocationForCategory(d.categoryName, ruleName ? "personal" : d.allocation ?? "personal", !!householdId);
     if (allocation === "household" && !householdId) allocation = "personal";
-    if (allocation === "shared" || (allocation === "trip" && !d.tripId)) allocation = "personal";
+    if (allocation === "shared" || (allocation === "trip" && (!d.tripId || ruleName))) allocation = "personal";
     const row = {
       user_id: userId,
       source_email_id: src.data.id,
@@ -203,8 +209,8 @@ export async function ingestEmail(
       category_id: d.categoryName ? catByName.get(d.categoryName) ?? null : null,
       description: d.description ?? null,
       // A card bill payment and a Wise top-up move your own money: nothing to review.
-      status: d.kind === "card_payment" || topUp ? "confirmed" : "pending",
-      ...(topUp ? { reviewed_at: new Date().toISOString() } : {}),
+      status: d.kind === "card_payment" || topUp || ruleName ? "confirmed" : "pending",
+      ...(topUp || ruleName ? { reviewed_at: new Date().toISOString() } : {}),
       likely_duplicate_of: dup.action === "likely" ? dup.of : null,
       allocation,
       claim_status: allocation === "work" ? "to_claim" : null,
@@ -213,10 +219,10 @@ export async function ingestEmail(
       giving_kind: allocation === "giving" ? d.givingKind ?? "adhoc" : null,
       project_id: null,
       suggestion: d.suggestion,
-      trip_id: d.tripId,
-      trip_bucket: d.tripId ? tripBucketFor(d.categoryName) : null,
+      trip_id: ruleName ? null : d.tripId,
+      trip_bucket: d.tripId && !ruleName ? tripBucketFor(d.categoryName) : null,
       confidence: d.confidence,
-      classifier: d.classifier,
+      classifier: ruleName ? "rule" : d.classifier,
       needs_manual_amount: d.needsManualAmount,
     };
     const ins = await db.from("transactions").upsert(row, { onConflict: "user_id,client_ref", ignoreDuplicates: true }).select("id").maybeSingle();

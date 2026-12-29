@@ -27,6 +27,7 @@ export function displayMerchant(raw: string): string {
 }
 
 const RULES: Array<[RegExp, string]> = [
+  [/\b(home|house|fire|homeowner|contents) insurance\b/, "House insurance"],
   [/\b(insurance|prudential|axa|singlife|ntuc income|income insurance|aia|great eastern|manulife|aviva|fwd|tokio marine|hsbc life|chubb|msig|etiqa|sompo|allianz|careshield|medishield|eldershield)\b/, "Insurance"],
   [/coinhako|crypto|btc/, "Invest"],
   // Before Food: "hair bar", "nail cafe".
@@ -76,15 +77,18 @@ export function tripBucketFor(category: string | null | undefined): "daily" | "t
 export const SETTLE_UP = "Settle-up";
 /** Interest paid on money a partner keeps with you: personal, never household. */
 export const INTEREST = "Interest";
+/** Insurance on the home: a household cost outside the partner's allowance (Bills pot). */
+export const HOUSE_INSURANCE = "House insurance";
 
 /** A household spend's pot follows its category. One-off projects are Ad hoc, not household. */
 export function householdPotFor(category: string | null | undefined): "allowance" | "bills" | "settle" {
-  return category === SETTLE_UP ? "settle" : category === "Bills" || category === "Insurance" ? "bills" : "allowance";
+  return category === SETTLE_UP ? "settle"
+    : category === "Bills" || category === "Insurance" || category === HOUSE_INSURANCE ? "bills" : "allowance";
 }
 
-/** Categories that fix the allocation: Settle-up is household, Interest is personal. */
+/** Categories that fix the allocation: Settle-up and House insurance are household, Interest is personal. */
 export function allocationForCategory(category: string | null | undefined, allocation: string, hasHousehold: boolean): string {
-  if (category === SETTLE_UP) return hasHousehold ? "household" : "personal";
+  if (category === SETTLE_UP || category === HOUSE_INSURANCE) return hasHousehold ? "household" : "personal";
   if (category === INTEREST && allocation === "household") return "personal";
   return allocation;
 }

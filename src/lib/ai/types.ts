@@ -117,6 +117,7 @@ export const CATEGORY_HINTS: Record<string, string> = {
   Grooming: "Haircuts, barbers, salons, nails, beauty treatments.",
   House: "Things for the home: furniture, appliances, repairs, supplies.",
   "Settle-up": "A transfer to a partner paying her back for household spend she already made (allocation household). The same person may also get an Interest transfer: tell them apart by amount and past picks, and keep confidence low when unsure.",
+  "House insurance": "Insurance on the home (fire, home contents). Allocation household; other policies are Insurance.",
   Interest: "Interest paid to a person for money they keep with the user (allocation personal, never household).",
 };
 

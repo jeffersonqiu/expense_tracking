@@ -72,3 +72,16 @@ Two monthly transfers to the owner's partner are not ordinary spending:
 - Both go to the same person, so a transfer to a person is never auto-filed by payee: it waits
   in Review, with Settle-up and Interest in the quick picks. The AI only suggests.
 - Tests: tests/settle.test.ts and the 0038 block of tests/db/dedupe_test.sql.
+
+## Household: the partner's allowance vs other household costs
+
+"Household" holds three pots. Only `allowance` is the budget the owner gives his partner.
+
+- `allowance` (default): counts against her budget and in Monthly.
+- `bills` (categories Bills, Insurance, House insurance): household costs outside her
+  budget, shown under Bills on the Household page, counted in Monthly.
+- `settle` (Settle-up): outside her budget and outside Monthly (see above).
+- House insurance forces Household like Settle-up (`allocationForCategory`).
+- Auto-filing: an active `merchant_rules` row (auto_accept, category) files that exact merchant
+  key with no Review, in `ingestEmail`. The owner's home policy has one (0039, matched by hash so
+  the policy number stays out of the repo). Never put policy or account numbers in code or tests.

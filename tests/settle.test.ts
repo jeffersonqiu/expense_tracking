@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import * as F from "./fixtures/emails";
 import { processEmail, type ProcessContext } from "../src/lib/pipeline/process";
-import { allocationForCategory, householdPotFor } from "../src/lib/pipeline/categorize";
+import { allocationForCategory, householdPotFor, keywordCategory } from "../src/lib/pipeline/categorize";
 import { isSettleUp } from "../src/lib/server/summary";
 import { lineFor, type PlanLine } from "../src/lib/plan";
 import type { Decider } from "../src/lib/ai/types";
@@ -52,5 +52,13 @@ describe("transfers to a partner: Settle-up and Interest", () => {
     const lines = [{ id: "h", source: "household", period: "month", keywords: null } as unknown as PlanLine];
     expect(lineFor({ occurred_at: "", merchant: "x", value: 300, allocation: "household", category_id: null, household_pot: "settle", giving_kind: null, adhoc_bucket_id: null }, lines)).toBeNull();
     expect(lineFor({ occurred_at: "", merchant: "x", value: 300, allocation: "household", category_id: null, household_pot: "allowance", giving_kind: null, adhoc_bucket_id: null }, lines)?.id).toBe("h");
+  });
+
+  it("House insurance is household, outside the allowance (Bills pot), still spending", () => {
+    expect(allocationForCategory("House insurance", "personal", true)).toBe("household");
+    expect(householdPotFor("House insurance")).toBe("bills");
+    expect(isSettleUp({ allocation: "household", household_pot: "bills" })).toBe(false);
+    expect(keywordCategory("XYZ Home Insurance")).toBe("House insurance");
+    expect(keywordCategory("Prudential B1234567")).toBe("Insurance");
   });
 });
