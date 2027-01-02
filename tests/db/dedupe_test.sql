@@ -235,4 +235,20 @@ insert into public.script_heartbeats(user_id, source, last_seen_at) values ('000
 \set ON_ERROR_STOP on
 select count(*) = 2 as ok from public.script_heartbeats where user_id = '00000000-0000-0000-0000-0000000000dd' \gset
 \if :ok \else \echo 'FAIL bad source accepted' \q \endif
+-- 0041: key scope. Existing keys are ingest keys; only 'ingest' and 'sheet' exist.
+do $$
+declare u uuid := (select id from auth.users limit 1);
+begin
+  insert into public.ingest_keys(user_id, label, key_hash, key_prefix) values (u, 'old', 'scope-test-1', 'x');
+  if (select scope from public.ingest_keys where key_hash = 'scope-test-1') <> 'ingest' then raise exception '0041: default scope'; end if;
+  insert into public.ingest_keys(user_id, label, key_hash, key_prefix, scope) values (u, 'sheet', 'scope-test-2', 'x', 'sheet');
+  begin
+    insert into public.ingest_keys(user_id, label, key_hash, key_prefix, scope) values (u, 'bad', 'scope-test-3', 'x', 'admin');
+    raise exception '0041: bad scope accepted';
+  exception when check_violation then null;
+  end;
+  delete from public.ingest_keys where key_hash like 'scope-test-%';
+end $$;
+
 \echo 'DEDUPE DB TESTS PASSED'
+
