@@ -12,6 +12,8 @@ select
   (select bool_or(last_error is not null) from public.script_heartbeats where source = 'bca') as bca_has_error,
   (select count(*) from e) as bca_emails,
   (select to_char(min(received_at), 'YYYY-MM') || ' .. ' || to_char(max(received_at), 'YYYY-MM') from e) as bca_email_months,
+  (select to_char(min(received_at) at time zone 'Asia/Jakarta', 'YYYY-MM-DD') || ' .. ' || to_char(max(received_at) at time zone 'Asia/Jakarta', 'YYYY-MM-DD')
+     from e where lower(from_address) ~ '(@|\.)bca\.co\.id') as mybca_email_days,
   (select string_agg(status || ':' || n, ' ') from (select status, count(*) n from e group by 1) x) as emails_by_status,
   (select string_agg(coalesce(parser, 'ai') || ':' || n, ' ') from (select parser, count(*) n from e where status = 'transaction' group by 1) x) as txn_emails_by_reader,
   (select string_agg(coalesce(reason, '-') || ':' || n, ' | ') from (select reason, count(*) n from e where status <> 'transaction' group by 1) x) as non_txn_reasons,
