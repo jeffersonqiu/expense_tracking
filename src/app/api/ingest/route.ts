@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   if (!key) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const db = adminClient();
-  const k = await db.from("ingest_keys").select("id, user_id").eq("key_hash", sha256(key)).is("revoked_at", null).maybeSingle();
+  const k = await db.from("ingest_keys").select("id, user_id").eq("key_hash", sha256(key)).eq("scope", "ingest").is("revoked_at", null).maybeSingle();
   if (!k.data) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const userId = k.data.user_id as string;
 

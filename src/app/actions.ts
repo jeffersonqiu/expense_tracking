@@ -411,15 +411,16 @@ export async function markReimbursed(fd: FormData) {
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
-export async function createIngestKey(_prev: unknown, fd: FormData): Promise<{ key?: string; error?: string }> {
+export async function createIngestKey(_prev: unknown, fd: FormData): Promise<{ key?: string; scope?: string; error?: string }> {
   const { db, uid } = await getContext();
-  const label = str(fd, "label").slice(0, 60) || "Apps Script";
+  const scope = str(fd, "scope") === "sheet" ? "sheet" : "ingest";
+  const label = str(fd, "label").slice(0, 60) || (scope === "sheet" ? "Sheet" : "Apps Script");
   const k = newIngestKey();
-  const { error } = await adminClient().from("ingest_keys").insert({ user_id: uid, label, key_hash: k.hash, key_prefix: k.prefix });
+  const { error } = await adminClient().from("ingest_keys").insert({ user_id: uid, label, key_hash: k.hash, key_prefix: k.prefix, scope });
   void db;
   if (error) return { error: "Could not create key" };
   revalidatePath("/settings");
-  return { key: k.key };
+  return { key: k.key, scope };
 }
 
 export async function revokeIngestKey(fd: FormData) {

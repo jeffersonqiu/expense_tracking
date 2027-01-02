@@ -97,3 +97,21 @@ CLI" → Remove access, and delete the secrets.
 ## Stop or remove
 **Triggers** (clock icon) → delete the `sync` trigger, or delete the project.
 Also revoke the key in the app's Settings.
+
+## Google Sheet: "Update month" (Sheet.gs)
+
+For a household sheet whose "Splitwise expenses" tab holds Splitwise's export columns (Date,
+Description, Category, Cost, Currency, partner, you). Writes one month: the partner's Splitwise
+expenses that she paid, plus your Household spends from the app (allowance pot, confirmed only;
+Bills and Settle-up are left out).
+
+1. In the app: Settings → Gmail connector → type **Sheet (read only)** → Create key. Copy it (shown once).
+2. In Splitwise (web): secure.splitwise.com/apps → Register your application → copy the **API key**.
+3. In the sheet: Extensions → Apps Script. Paste apps-script/Sheet.gs into Code.gs, save.
+4. Project Settings → Script properties: `TRACKER_URL` = the app's URL, `TRACKER_KEY` = key from 1,
+   `SPLITWISE_KEY` = key from 2.
+5. Reload the sheet. **Tracker → Check setup**, Allow once. Then **Tracker → Update month…**.
+
+Update month shows counts and totals first and writes only after Yes. Only that month's rows change;
+the rest of the tab is checked unchanged after writing. Running it again gives the same rows. The
+share columns are written so the tab's existing "paid" formulas mark who paid.

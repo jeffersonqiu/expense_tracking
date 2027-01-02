@@ -32,7 +32,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const memberOf = households.filter((h) => h.owner_id !== uid);
 
   const [keys, hbs, settings, usage, invites, facts, members, runs, log] = await Promise.all([
-    db.from("ingest_keys").select("id, label, key_prefix, created_at, last_used_at, revoked_at").eq("user_id", uid).order("created_at"),
+    db.from("ingest_keys").select("id, label, key_prefix, scope, created_at, last_used_at, revoked_at").eq("user_id", uid).order("created_at"),
     db.from("script_heartbeats").select("*").eq("user_id", uid).order("source"),
     db.from("app_settings").select("ai_enabled, ai_monthly_cap_usd").single(),
     db.from("ai_usage").select("model, cost_usd").gte("created_at", monthStart),
@@ -105,7 +105,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div className="row" key={k.id}>
             <div className="main">
               <div className="title" style={{ fontWeight: 400 }}>{k.label}</div>
-              <div className="subtitle"><span className="key">{k.key_prefix}…</span> · {k.last_used_at ? `used ${ago(k.last_used_at)}` : "never used"}</div>
+              <div className="subtitle"><span className="key">{k.key_prefix}…</span>{k.scope === "sheet" ? " · Sheet" : ""} · {k.last_used_at ? `used ${ago(k.last_used_at)}` : "never used"}</div>
             </div>
             <form action={revokeIngestKey} className="inline"><input type="hidden" name="id" value={k.id} /><button className="btn plain destructive">Revoke</button></form>
           </div>

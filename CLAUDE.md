@@ -102,3 +102,13 @@ Code.gs reaches both Google accounts through the **Apps Script** workflow (clasp
 the GitHub environment `apps-script`, secrets CLASPRC_MAIN / CLASPRC_BIZ). Never print tokens or
 script ids in its logs (the repo is public). Keep Code.gs backward compatible: an old copy may
 still be running, and a push must not need new Gmail permissions without telling the owner.
+
+## Google Sheet export
+
+apps-script/Sheet.gs is bound to the owner's household sheet (menu Tracker → Update month…). It
+rewrites one month of the "Splitwise expenses" tab (A:G only): the partner's Splitwise expenses she
+paid (shares as Splitwise gives them) + the owner's confirmed Household spends in the allowance pot
+from `GET /api/sheet/household?m=YYYY-MM` (no Bills, no Settle-up), shares ±half so the tab's paid
+formulas (one column if G>F, the other if G<F) mark the payer. Keys have a scope (0041): `sheet` keys
+read only that endpoint; `ingest` keys only post emails. Preview before writing, read-back check
+after. Keep names, the sheet id and Splitwise ids out of the repo.
