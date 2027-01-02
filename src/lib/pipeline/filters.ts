@@ -5,7 +5,7 @@ import { MONEY_RE, senderAddress } from "./text";
 const MARKETING_SENDER = /(^|[.@])(marketing|news|promo|campaigns?|e|em|email|mail-marketing)\.|newsletter|digest|substack\.com$|beehiiv\.com$|medium\.com$|linkedin\.com$/i;
 
 const MONEY_WORDS =
-  /\b(receipt|paid|payment|charged|purchase|purchased|order|invoice|transaction|transfer|debited|billed|subscription|renewal|refund)\b/i;
+  /\b(receipt|paid|payment|charged|purchase|purchased|order|invoice|transaction|transfer|debited|billed|subscription|renewal|refund|pembayaran|transaksi|pembelian|tagihan)\b/i;
 
 export type FilterResult = { pass: true } | { pass: false; reason: string };
 

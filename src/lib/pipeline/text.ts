@@ -114,7 +114,8 @@ export function fromDomain(from: string, domain: string): boolean {
 
 // Banks whose emails say how money moved (card alerts, transfers), not what was bought.
 const BANKS = ["hsbc.com.hk", "hsbc.com.sg", "hsbc.com", "dbs.com", "dbs.com.sg", "ocbc.com", "uobgroup.com", "citibank.com.sg", "citi.com",
-  "sc.com", "maybank.com.sg", "maybank.com", "americanexpress.com", "aexp.com", "trustbank.sg", "cimb.com.sg", "cimb.com"];
+  "sc.com", "maybank.com.sg", "maybank.com", "americanexpress.com", "aexp.com", "trustbank.sg", "cimb.com.sg", "cimb.com",
+  "bca.co.id", "klikbca.com"];
 export function isBankSender(from: string): boolean {
   return BANKS.some((d) => fromDomain(from, d));
 }
@@ -144,6 +145,8 @@ export function amountAppearsIn(text: string, amount: number): boolean {
   if (Number.isInteger(amount)) {
     variants.add(String(amount));
     variants.add(amount.toLocaleString("en-US"));
+    // Indonesian style, dot as thousands: "Rp 123.400" (IDR has no cents).
+    if (amount >= 1000) variants.add(amount.toLocaleString("de-DE"));
   }
   const flat = text.replace(/\s+/g, " ");
   for (const v of variants) {

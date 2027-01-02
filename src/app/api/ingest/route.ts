@@ -20,6 +20,8 @@ const Email = z.object({
 
 const Body = z.object({
   scriptVersion: z.string().max(40).optional(),
+  // Which copy of the script: "main", or e.g. "bca" for a copy reading only BCA alerts elsewhere.
+  source: z.string().regex(/^[a-z]{1,20}$/).default("main"),
   scanned: z.number().int().min(0).max(100_000).optional(),
   error: z.string().max(500).optional(),
   emails: z.array(Email).max(15).default([]),
@@ -46,9 +48,9 @@ export async function POST(req: Request) {
   await Promise.all([
     db.from("ingest_keys").update({ last_used_at: now }).eq("id", k.data.id),
     db.from("script_heartbeats").upsert({
-      user_id: userId, last_seen_at: now, scanned: body.scanned ?? 0, sent: body.emails.length,
+      user_id: userId, source: body.source, last_seen_at: now, scanned: body.scanned ?? 0, sent: body.emails.length,
       script_version: body.scriptVersion ?? null, last_error: body.error ?? null,
-    }),
+    }, { onConflict: "user_id,source" }),
   ]);
 
   const ai = body.emails.length ? await makeDecider(db, userId) : null;

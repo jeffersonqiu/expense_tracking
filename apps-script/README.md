@@ -55,6 +55,18 @@ save, choose `importLastYear`, **Run**. The 5-minute sync then works through the
 history a week at a time (a year takes roughly an hour). Everything imported
 lands in your review queue.
 
+## A second Gmail account, one bank only
+For bank alerts that go to another Gmail address (e.g. myBCA). This copy reads only that
+bank's alerts; nothing else in that mailbox is searched or sent.
+
+1. In the app: **Settings → Gmail connector**, name the key `BCA`, **Create key**, copy it.
+2. Signed in to Google as the **other** account, follow *Install* steps 1–3 above, and add a
+   third script property: `ONLY` = `bca`.
+3. Optional check: run `dryRunTwoYears`. The log lists the BCA emails it would send.
+4. Run `install` and allow the permissions (step 5 above).
+5. Past alerts: run `importTwoYears` once. The 5-minute sync works through them.
+6. The app's Settings shows a separate **BCA** row with its own last sync.
+
 ## Check it is working
 - `dryRun` lists what the script would scan from the last day (sends nothing).
 - **Executions** (left sidebar, ▶ list icon) shows each 5-minute run.

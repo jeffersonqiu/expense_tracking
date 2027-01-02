@@ -23,7 +23,7 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
     personalMonth(db, uid, start, end),
     personalMonth(db, uid, prev.start, prev.end),
     hh ? householdMonth(db, hh.id, start, end) : Promise.resolve(null),
-    db.from("script_heartbeats").select("last_seen_at").eq("user_id", uid).maybeSingle(),
+    db.from("script_heartbeats").select("last_seen_at").eq("user_id", uid).eq("source", "main").maybeSingle(),
     db.from("transactions").select("base_amount").eq("user_id", uid).eq("allocation", "work").eq("status", "confirmed").eq("kind", "spend").is("duplicate_of", null).or("claim_status.is.null,claim_status.neq.reimbursed"),
     db.from("shared_shares").select("amount, transactions!inner(fx_rate, status)").eq("user_id", uid).is("settled_at", null),
     hh ? db.from("transactions").select("base_amount, kind").eq("household_id", hh.id).eq("allocation", "household").eq("status", "confirmed").is("reimbursed_at", null).neq("user_id", hh.owner_id).or("household_pot.is.null,household_pot.neq.settle") : Promise.resolve({ data: [] as { base_amount: number | null; kind: string }[] }),

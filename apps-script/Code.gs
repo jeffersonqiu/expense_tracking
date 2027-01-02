@@ -11,7 +11,7 @@
  *   3. Run `install` once and approve the permissions
  */
 
-var SCRIPT_VERSION = '1.1.0';
+var SCRIPT_VERSION = '1.2.0';
 var LABEL_NAME = 'Expense Tracker';   // Gmail label for emails identified as spending
 var BATCH_SIZE = 10;               // emails per request (keeps each request well under Vercel's 60 s limit)
 var MAX_RUN_MS = 4.5 * 60 * 1000;  // stay under Apps Script's 6-minute limit
@@ -28,6 +28,25 @@ var SEARCH =
   'from:stripe.com from:paypal.com from:simba.sg from:coinhako.com from:apple.com ' +
   'receipt payment paid charged invoice transaction transfer refund refunded order ' +
   'SGD "S$" "US$"}';
+
+// Optional script property ONLY: read just one bank's alerts, for a copy of this script in a
+// second Google account. Nothing else in that mailbox is read. ONLY=bca: BCA (myBCA, KlikBCA)
+// alerts, minus its statements and promotions.
+var ONLY_SEARCH = {
+  bca: '-in:chats -in:spam -in:trash {from:bca.co.id from:klikbca.com} ' +
+    '-from:estatement@klikbca.com -from:informasi@klikbca.com -from:pasporbca@klikbca.com',
+};
+
+function only_() {
+  var v = (PropertiesService.getScriptProperties().getProperty('ONLY') || '').trim().toLowerCase();
+  if (v && !ONLY_SEARCH[v]) throw new Error('ONLY must be one of: ' + Object.keys(ONLY_SEARCH).join(', '));
+  return v;
+}
+
+function search_() {
+  var v = only_();
+  return v ? ONLY_SEARCH[v] : SEARCH;
+}
 
 /** Run once: creates the 5-minute timer and does a first sync. */
 function install() {
@@ -53,6 +72,9 @@ function startBackfill(months) {
   p.setProperty('BACKFILL_FROM', String(now - (months || 12) * 31 * 86400));
   p.setProperty('BACKFILL_UNTIL', p.getProperty('CURSOR') || String(now));
 }
+
+/** Imports the last 24 months. Run once from the function dropdown. */
+function importTwoYears() { startBackfill(24); }
 
 /** Main job, run by the timer. */
 function sync() {
@@ -89,7 +111,7 @@ function sync() {
 
 /** Sends every matching message received in [after, before). */
 function sendRange_(after, before, started) {
-  var q = SEARCH + ' after:' + Math.floor(after) + (before ? ' before:' + Math.floor(before) : '');
+  var q = search_() + ' after:' + Math.floor(after) + (before ? ' before:' + Math.floor(before) : '');
   var batch = [];
   var scanned = 0;
   var maxDate = 0;
@@ -198,6 +220,7 @@ function labelPast() {
 
 function post_(payload) {
   var cfg = props_();
+  payload.source = only_() || 'main';
   var resp = UrlFetchApp.fetch(cfg.url, {
     method: 'post',
     contentType: 'application/json',
@@ -221,11 +244,15 @@ function props_() {
   return { url: url, key: key };
 }
 
-/** Manual check: sends nothing, just reports what would be scanned in the last day. */
-function dryRun() {
-  var q = SEARCH + ' newer_than:1d';
+/** Manual check: sends nothing, just lists what would be scanned (default: the last day). */
+function dryRun(days) {
+  var q = search_() + ' newer_than:' + (days || 1) + 'd';
   var threads = GmailApp.search(q, 0, 50);
   threads.forEach(function (t) {
     t.getMessages().forEach(function (m) { console.log(m.getDate() + ' | ' + m.getFrom() + ' | ' + m.getSubject()); });
   });
+  console.log(threads.length + ' threads');
 }
+
+/** dryRun over the last 2 years (sends nothing). */
+function dryRunTwoYears() { dryRun(730); }

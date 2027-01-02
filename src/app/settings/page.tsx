@@ -31,9 +31,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const hh = households.find((h) => h.owner_id === uid) ?? null;
   const memberOf = households.filter((h) => h.owner_id !== uid);
 
-  const [keys, hb, settings, usage, invites, facts, members, runs, log] = await Promise.all([
+  const [keys, hbs, settings, usage, invites, facts, members, runs, log] = await Promise.all([
     db.from("ingest_keys").select("id, label, key_prefix, created_at, last_used_at, revoked_at").eq("user_id", uid).order("created_at"),
-    db.from("script_heartbeats").select("*").eq("user_id", uid).maybeSingle(),
+    db.from("script_heartbeats").select("*").eq("user_id", uid).order("source"),
     db.from("app_settings").select("ai_enabled, ai_monthly_cap_usd").single(),
     db.from("ai_usage").select("model, cost_usd").gte("created_at", monthStart),
     isOwner ? db.from("allowed_emails").select("email, household_id").order("created_at") : Promise.resolve({ data: [] as { email: string; household_id: string | null }[] }),
@@ -59,6 +59,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const spent = [...byModel.values()].reduce((a, b) => a + b, 0);
   const cap = Number(settings.data?.ai_monthly_cap_usd ?? 1);
   const activeKeys = (keys.data ?? []).filter((k) => !k.revoked_at);
+  const hb = { data: (hbs.data ?? []).find((h) => h.source === "main") ?? null };
+  const extra = (hbs.data ?? []).filter((h) => h.source !== "main");
   const connected = hb.data && Date.now() - new Date(hb.data.last_seen_at).getTime() < 24 * 3600e3;
 
   return (
@@ -80,6 +82,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {connected && <span className="pill good">Active</span>}
         </div>
         {hb.data?.last_error && <div className="row"><div className="main small bad">Last error: {hb.data.last_error}</div></div>}
+        {extra.map((h) => {
+          const live = Date.now() - new Date(h.last_seen_at).getTime() < 24 * 3600e3;
+          return (
+            <div className="row" key={h.source}>
+              <div className={`avatar ${live ? "good" : ""}`}><IconMail /></div>
+              <div className="main">
+                <div className="title">{h.source.toUpperCase()}</div>
+                <div className="subtitle">Last sync {ago(h.last_seen_at)} · {h.sent} sent · v{h.script_version ?? "?"}</div>
+                {h.last_error && <div className="small bad">Last error: {h.last_error}</div>}
+              </div>
+              {live ? <span className="pill good">Active</span> : <span className="pill warn">Not checking in</span>}
+            </div>
+          );
+        })}
         {hb.data && (hb.data.script_version ?? "0") < LATEST_SCRIPT && (
           <div className="row"><div className="main small">
             <span className="pill warn">Update available</span> Script v{LATEST_SCRIPT} adds the &ldquo;Expense Tracker&rdquo; Gmail label. Paste the new apps-script/Code.gs, save, then run <strong>labelPast</strong> once.

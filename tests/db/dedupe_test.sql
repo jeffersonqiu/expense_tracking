@@ -223,4 +223,16 @@ select (category_id is null and allocation = 'personal' and status = 'pending') 
 \if :ok \else \echo 'FAIL another Prudential policy was moved' \q \endif
 select count(*) = 1 as ok from public.merchant_rules where user_id = '00000000-0000-0000-0000-0000000000dd' and merchant_key = 'insurer z9999999' and auto_accept \gset
 \if :ok \else \echo 'FAIL no auto-file rule' \q \endif
+-- 0040: one heartbeat per script copy ("main", "bca").
+insert into public.script_heartbeats(user_id, source, last_seen_at) values
+  ('00000000-0000-0000-0000-0000000000dd', 'main', now()), ('00000000-0000-0000-0000-0000000000dd', 'bca', now());
+insert into public.script_heartbeats(user_id, last_seen_at) values ('00000000-0000-0000-0000-0000000000dd', now())
+  on conflict (user_id, source) do update set sent = 7;
+select count(*) = 2 and sum(sent) = 7 as ok from public.script_heartbeats where user_id = '00000000-0000-0000-0000-0000000000dd' \gset
+\if :ok \else \echo 'FAIL heartbeats per source' \q \endif
+\set ON_ERROR_STOP off
+insert into public.script_heartbeats(user_id, source, last_seen_at) values ('00000000-0000-0000-0000-0000000000dd', 'BCA!', now());
+\set ON_ERROR_STOP on
+select count(*) = 2 as ok from public.script_heartbeats where user_id = '00000000-0000-0000-0000-0000000000dd' \gset
+\if :ok \else \echo 'FAIL bad source accepted' \q \endif
 \echo 'DEDUPE DB TESTS PASSED'

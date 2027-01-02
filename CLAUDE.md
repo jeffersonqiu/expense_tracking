@@ -85,3 +85,13 @@ Two monthly transfers to the owner's partner are not ordinary spending:
 - Auto-filing: an active `merchant_rules` row (auto_accept, category) files that exact merchant
   key with no Review, in `ingestEmail`. The owner's home policy has one (0039, matched by hash so
   the policy number stays out of the repo). Never put policy or account numbers in code or tests.
+
+## Second mailbox: BCA alerts
+
+myBCA alerts go to the owner's second Gmail. A second copy of apps-script/Code.gs runs there
+with script property `ONLY=bca`: it searches only BCA senders and posts with `source: "bca"`.
+`script_heartbeats` has one row per (user, source) (0040), so each copy is monitored on its own;
+the home "hasn't checked in" banner watches `main` only. BCA is a bank sender (alerts are the
+payment leg). No BCA parser yet: alerts go through the AI reader until real emails show the
+format; then add a parser with fixtures from them. Money words include Indonesian
+(pembayaran, transaksi) and "Rp 123.400" counts as 123400.
