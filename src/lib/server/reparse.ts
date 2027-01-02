@@ -25,9 +25,10 @@ export async function reparsePending(db: SupabaseClient, userId: string, base: s
   for (const row of data ?? []) {
     const e = row.source_emails as unknown as { id: string; from_address: string; subject: string; received_at: string; body_text: string; gmail_message_id: string };
     const r = runParsers({ messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text });
-    if (r.type === "transaction" && r.txns.some((t) => t.summary)) {
-      // An activity summary the AI read as one spend: read it again line by line,
-      // keeping only spends not captured already.
+    if (r.type === "transaction" && (r.txns.some((t) => t.summary) || r.txns.length > 1)) {
+      // An activity summary, or an email with more than one money movement (a BCA transfer
+      // and its fee), that the AI read as one spend: read it again with the reader,
+      // keeping only spends not captured already. Only pending rows get here.
       await db.from("transactions").delete().eq("id", row.id).eq("user_id", userId);
       await db.from("source_emails").delete().eq("id", e.id).eq("user_id", userId);
       await ingestEmail(db, userId, { messageId: e.gmail_message_id, from: e.from_address, subject: e.subject, date: e.received_at, labels: [], text: e.body_text }, null)

@@ -608,7 +608,88 @@ export const link: Parser = {
   },
 };
 
-export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, hsbc, xero, link];
+
+// ---------------------------------------------------------------------------
+// BCA / myBCA (bca@bca.co.id, "Internet Transaction Journal"). A table of
+// "Label : value" rows: QRIS payments, transfers to BCA accounts, interbank transfers.
+// Times are WIB (UTC+7). Unknown transaction types fall through to the AI reader.
+// ---------------------------------------------------------------------------
+const BCA_LABELS = ["Status", "Transaction Date", "Transaction Type", "Transfer Type", "Payment to", "Merchant Location", "Acquirer",
+  "Merchant PAN", "Terminal ID", "Source of Fund", "Source Currency", "Customer PAN", "Total Payment", "RRN", "Reference No.",
+  "Beneficiary Account No.", "Beneficiary Account", "Transfer Currency", "Beneficiary Name", "Beneficiary Bank",
+  "Save to Beneficiary List", "Transfer Amount", "Amount", "Fee", "Transfer Method", "Remarks", "Notes"];
+
+/** Reads the journal's "Label : value" table, whatever the pipes and line breaks look like. */
+export function bcaFields(text: string): Map<string, string> {
+  const t = ` ${text.replace(/\r/g, "").replace(/\s*\n\s*/g, " | ")} `;
+  const alt = BCA_LABELS.map((l) => l.replace(/[.()]/g, "\\$&")).join("|");
+  // "| Label | : | value |" (pipe on both sides of the colon) or "Label: value |".
+  const re = new RegExp(`(?<=^|\\||\\s)(${alt})\\s*(?:\\|\\s*:\\s*\\|?|:)[ \\t]*([^|]*)`, "gi");
+  const out = new Map<string, string>();
+  for (const m of t.matchAll(re)) {
+    const key = BCA_LABELS.find((l) => l.toLowerCase() === m[1]!.toLowerCase())!;
+    if (!out.has(key)) out.set(key, m[2]!.trim());
+  }
+  return out;
+}
+
+function wibDate(raw: string | undefined): string | null {
+  const m = /^(\d{1,2}) ([A-Za-z]{3,9}) (\d{4}) (\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec((raw ?? "").trim());
+  if (!m) return null;
+  const mon = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(m[2]!.slice(0, 3).toLowerCase());
+  if (mon < 0) return null;
+  return new Date(Date.UTC(Number(m[3]), mon, Number(m[1]), Number(m[4]) - 7, Number(m[5]), Number(m[6] ?? 0))).toISOString();
+}
+
+function bcaMoney(raw: string | undefined) {
+  const m = /^([A-Z]{3})\s*([\d.,]+)$/.exec((raw ?? "").trim());
+  return m ? money(m[1], m[2]) : null;
+}
+
+export const bca: Parser = {
+  id: "bca",
+  matches: (e) => fromDomain(e.from, "bca.co.id") && /internet transaction journal/i.test(e.subject),
+  parse(e) {
+    const f = bcaFields(e.text);
+    const status = f.get("Status");
+    if (status && !/^(successful|berhasil|success)$/i.test(status)) return ignore("bca", `status: ${status}`);
+    const occurredAt = wibDate(f.get("Transaction Date")) ?? e.date;
+    const last2 = /(\d{2})\s*$/.exec(f.get("Source of Fund") ?? "")?.[1];
+    const paymentMethod = last2 ? `BCA a/c ending ${last2}` : "BCA";
+
+    if (/^qris/i.test(f.get("Transaction Type") ?? "")) {
+      const mo = bcaMoney(f.get("Total Payment"));
+      const to = f.get("Payment to");
+      if (!mo || !to) return { type: "unknown" };
+      const where = f.get("Merchant Location")?.split(",")[0]?.trim();
+      return ok("bca", [{ ...mo, occurredAt, kind: "spend", merchantRaw: to, counterpartyType: "business",
+        paymentMethod: `${paymentMethod} QRIS`, role: "rail", ...(where ? { description: where } : {}) }]);
+    }
+
+    const type = f.get("Transfer Type");
+    if (type && /^transfer to /i.test(type)) {
+      const mo = bcaMoney(f.get("Transfer Amount") ?? f.get("Amount"));
+      const name = f.get("Beneficiary Name");
+      if (!mo || !name) return { type: "unknown" };
+      // A transfer to an account in your own name moves money; to anyone else it is spending
+      // (it waits in Review: settle-ups, gifts and payments look alike).
+      const holder = /^(?:hi|hello|halo|dear)\s+([^,\n]+),/im.exec(e.text.trim())?.[1]?.trim();
+      const own = !!holder && holder.toLowerCase() === name.toLowerCase();
+      const bank = f.get("Beneficiary Bank") ?? (/bca account/i.test(type) ? "BCA" : type.replace(/^transfer to /i, ""));
+      const remarks = f.get("Remarks");
+      const txns: ParsedTxn[] = [{ ...mo, occurredAt, kind: own ? "transfer" : "spend", merchantRaw: name,
+        counterpartyType: own ? "unknown" : "individual", paymentMethod: `${paymentMethod} transfer`, role: "rail",
+        description: [own ? `To own ${bank} account` : bank, remarks && remarks !== "-" ? remarks : null].filter(Boolean).join(" · ") }];
+      const fee = bcaMoney(f.get("Fee"));
+      if (fee) txns.push({ ...fee, occurredAt, kind: "spend", merchantRaw: "BCA transfer fee", counterpartyType: "business",
+        paymentMethod: `${paymentMethod} transfer`, role: "rail" });
+      return ok("bca", txns);
+    }
+    return { type: "unknown" };
+  },
+};
+
+export const PARSERS: Parser[] = [uob, ocbc, tada, grab, shopee, stripe, simba, coinhako, wise, citi, hsbc, xero, link, bca];
 
 export function runParsers(email: IncomingEmail): ParseResult {
   for (const p of PARSERS) {

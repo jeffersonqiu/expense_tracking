@@ -63,3 +63,56 @@ describe("BCA alerts in Indonesian", () => {
     expect(out.drafts[0]).toMatchObject({ amount: 123400, currency: "IDR" });
   });
 });
+
+import { runParsers, bcaFields } from "../src/lib/pipeline/parsers";
+import * as B from "./fixtures/bca";
+
+describe("myBCA Internet Transaction Journal", () => {
+  it("reads the table in either pipe layout, empty cells included", () => {
+    for (const e of [B.bcaInterbankOwn, B.bcaInterbankOwnB]) {
+      const f = bcaFields(e.text);
+      expect(f.get("Status")).toBe("Successful");
+      expect(f.get("Beneficiary Account")).toBe("");
+      expect(f.get("Beneficiary Name")).toBe("JEFFERSON");
+      expect(f.get("Amount")).toBe("IDR 2,500,000.00");
+    }
+  });
+
+  it("QRIS payment: merchant, IDR amount, WIB time", () => {
+    for (const e of [B.bcaQris, B.bcaQrisB]) {
+      const r = runParsers(e);
+      expect(r).toMatchObject({ type: "transaction", parser: "bca" });
+      expect(r.type === "transaction" && r.txns).toEqual([expect.objectContaining({
+        amount: 123400, currency: "IDR", kind: "spend", merchantRaw: "TOKO CONTOH", counterpartyType: "business",
+        occurredAt: "2026-12-28T13:54:59.000Z", role: "rail", paymentMethod: "BCA a/c ending 00 QRIS", description: "JAKARTA TIMUR" })]);
+    }
+  });
+
+  it("transfer to someone else's BCA account is a spend to a person", () => {
+    const r = runParsers(B.bcaTransfer);
+    expect(r.type === "transaction" && r.txns).toEqual([expect.objectContaining({
+      amount: 56000, currency: "IDR", kind: "spend", merchantRaw: "SITI CONTOH", counterpartyType: "individual", occurredAt: "2027-01-01T08:25:01.000Z" })]);
+  });
+
+  it("interbank transfer to your own name is a transfer; the fee is its own small spend", () => {
+    const r = runParsers(B.bcaInterbankOwn);
+    expect(r.type === "transaction" && r.txns).toEqual([
+      expect.objectContaining({ amount: 2500000, kind: "transfer", merchantRaw: "JEFFERSON", description: "To own MAYBANK (D/H BII) account · 3 dari 12" }),
+      expect.objectContaining({ amount: 6500, currency: "IDR", kind: "spend", merchantRaw: "BCA transfer fee" }),
+    ]);
+    const other = runParsers(B.bcaInterbankOther);
+    expect(other.type === "transaction" && other.txns[0]).toMatchObject({ kind: "spend", counterpartyType: "individual", merchantRaw: "BUDI CONTOH" });
+  });
+
+  it("a failed payment is ignored; an unknown type goes to the AI reader", () => {
+    expect(runParsers(B.bcaFailed)).toMatchObject({ type: "ignored", reason: "status: Failed" });
+    expect(runParsers(B.bcaUnknownType)).toEqual({ type: "unknown" });
+  });
+
+  it("parsed QRIS lands in the trip with no AI; own transfer stays out of trips", async () => {
+    const q = await processEmail(B.bcaQris, { ...ctx(null), trips: [{ id: "id", name: "Trip", start: "2026-12-27", end: "2027-01-03", kind: "personal" }] });
+    expect(q.drafts[0]).toMatchObject({ amount: 123400, currency: "IDR", kind: "spend", tripId: "id", role: "rail" });
+    const t = await processEmail(B.bcaInterbankOwn, { ...ctx(null), trips: [{ id: "id", name: "Trip", start: "2026-05-20", end: "2026-05-30", kind: "personal" }] });
+    expect(t.drafts.map((d) => [d.kind, d.tripId])).toEqual([["transfer", null], ["spend", "id"]]);
+  });
+});

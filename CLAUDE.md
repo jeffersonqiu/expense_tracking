@@ -92,8 +92,10 @@ myBCA alerts go to the owner's second Gmail. A second copy of apps-script/Code.g
 with script property `ONLY=bca`: it searches only BCA senders and posts with `source: "bca"`.
 `script_heartbeats` has one row per (user, source) (0040), so each copy is monitored on its own;
 the home "hasn't checked in" banner watches `main` only. BCA is a bank sender (alerts are the
-payment leg). No BCA parser yet: alerts go through the AI reader until real emails show the
-format; then add a parser with fixtures from them. Money words include Indonesian
+payment leg). Parser `bca` (src/lib/pipeline/parsers.ts) reads myBCA's "Internet Transaction
+Journal" table: QRIS → spend at the merchant; transfer to someone → spend to a person (Review);
+transfer to an account in the owner's own name → transfer; the transfer fee → its own small
+spend. WIB times. Unknown types go to the AI reader. Fixtures (anonymised): tests/fixtures/bca.ts. Money words include Indonesian
 (pembayaran, transaksi) and "Rp 123.400" counts as 123400.
 
 Code.gs reaches both Google accounts through the **Apps Script** workflow (clasp tokens only in
