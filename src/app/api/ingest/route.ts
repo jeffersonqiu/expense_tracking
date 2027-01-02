@@ -24,6 +24,8 @@ const Body = z.object({
   source: z.string().regex(/^[a-z]{1,20}$/).default("main"),
   scanned: z.number().int().min(0).max(100_000).optional(),
   error: z.string().max(500).optional(),
+  // A one-bank copy asks where the rest of your data starts, so its backfill starts there too.
+  askSince: z.boolean().optional(),
   emails: z.array(Email).max(15).default([]),
 });
 
@@ -64,8 +66,16 @@ export async function POST(req: Request) {
       results.push({ messageId: email.messageId, status: "error" });
     }
   }
+  let since: string | null | undefined;
+  if (body.askSince) {
+    const first = await db.from("source_emails").select("received_at").eq("user_id", userId).eq("status", "transaction")
+      .not("from_address", "ilike", "%bca.co.id%").not("from_address", "ilike", "%klikbca.com%")
+      .order("received_at", { ascending: true }).limit(1).maybeSingle();
+    since = first.data?.received_at ?? null;
+  }
   // The script labels only messages we accepted, so errors are retried next run.
   return NextResponse.json({
+    ...(since !== undefined ? { since } : {}),
     accepted: results.filter((r) => r.status !== "error").map((r) => r.messageId),
     results,
   });

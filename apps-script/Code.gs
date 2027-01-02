@@ -11,7 +11,7 @@
  *   3. Run `install` once and approve the permissions
  */
 
-var SCRIPT_VERSION = '1.2.1';
+var SCRIPT_VERSION = '1.3.0';
 var LABEL_NAME = 'Expense Tracker';   // Gmail label for emails identified as spending
 var BATCH_SIZE = 10;               // emails per request (keeps each request well under Vercel's 60 s limit)
 var MAX_RUN_MS = 4.5 * 60 * 1000;  // stay under Apps Script's 6-minute limit
@@ -98,6 +98,21 @@ function backfillCheck() {
 
 /** Imports the last 24 months. Run once from the function dropdown. */
 function importTwoYears() { startBackfill(24); }
+
+/**
+ * For a one-bank copy (ONLY=bca): imports that bank's emails back to where the rest of your
+ * data in the app starts, and nothing older. Run once from the function dropdown.
+ */
+function importFromAppStart() {
+  var res = post_({ scriptVersion: SCRIPT_VERSION, scanned: 0, emails: [], askSince: true });
+  if (!res || !res.since) throw new Error('The app did not say where your data starts; nothing changed.');
+  var from = Math.floor(new Date(res.since).getTime() / 1000);
+  var p = PropertiesService.getScriptProperties();
+  var until = Number(p.getProperty('CURSOR') || Math.floor(Date.now() / 1000));
+  p.setProperty('BACKFILL_FROM', String(from));
+  p.setProperty('BACKFILL_UNTIL', String(until));
+  console.log('Backfill set: ' + new Date(from * 1000).toISOString() + ' .. ' + new Date(until * 1000).toISOString() + '. The next sync starts it.');
+}
 
 /** Main job, run by the timer. */
 function sync() {

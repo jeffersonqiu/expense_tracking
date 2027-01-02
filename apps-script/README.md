@@ -64,7 +64,8 @@ bank's alerts; nothing else in that mailbox is searched or sent.
    third script property: `ONLY` = `bca`.
 3. Optional check: run `dryRunTwoYears`. The log lists the BCA emails it would send.
 4. Run `install` and allow the permissions (step 5 above).
-5. Past alerts: run `importTwoYears` once. The 5-minute sync works through them.
+5. Past alerts: run `importFromAppStart` once. It imports that bank's alerts back to where the
+   rest of your data in the app starts, nothing older. The 5-minute sync works through them.
 6. The app's Settings shows a separate **BCA** row with its own last sync.
 
 ## Updates pushed from GitHub (no pasting)
