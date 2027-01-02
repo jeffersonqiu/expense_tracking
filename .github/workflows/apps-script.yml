@@ -1,0 +1,49 @@
+name: Apps Script
+# Pushes apps-script/Code.gs to the Gmail connector projects in both Google accounts.
+# The clasp tokens live only in the "apps-script" environment's secrets (CLASPRC_MAIN,
+# CLASPRC_BIZ). Optional environment variables SCRIPT_ID_MAIN / SCRIPT_ID_BIZ skip the
+# lookup by title. Config (INGEST_URL, INGEST_KEY, ONLY) stays in each project's Script properties.
+on:
+  push:
+    branches: [claude/practical-bohr-7tgzwi, main]
+    paths: ["apps-script/**", "scripts/push-apps-script.sh", ".github/workflows/apps-script.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-script
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    environment: apps-script
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - account: main
+            title: Expense Tracker connector
+            create: "no"
+          - account: biz
+            title: Expense Tracker BCA
+            create: "yes"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Push Code.gs
+        env:
+          CLASPRC: ${{ matrix.account == 'main' && secrets.CLASPRC_MAIN || secrets.CLASPRC_BIZ }}
+          SCRIPT_ID: ${{ matrix.account == 'main' && vars.SCRIPT_ID_MAIN || vars.SCRIPT_ID_BIZ }}
+        run: |
+          if [ -z "$CLASPRC" ]; then
+            echo "::warning::No CLASPRC_${{ matrix.account == 'main' && 'MAIN' || 'BIZ' }} secret in the apps-script environment; skipped."
+            exit 0
+          fi
+          bash scripts/push-apps-script.sh "${{ matrix.title }}" "${{ matrix.create }}" "$SCRIPT_ID"

@@ -95,3 +95,8 @@ the home "hasn't checked in" banner watches `main` only. BCA is a bank sender (a
 payment leg). No BCA parser yet: alerts go through the AI reader until real emails show the
 format; then add a parser with fixtures from them. Money words include Indonesian
 (pembayaran, transaksi) and "Rp 123.400" counts as 123400.
+
+Code.gs reaches both Google accounts through the **Apps Script** workflow (clasp tokens only in
+the GitHub environment `apps-script`, secrets CLASPRC_MAIN / CLASPRC_BIZ). Never print tokens or
+script ids in its logs (the repo is public). Keep Code.gs backward compatible: an old copy may
+still be running, and a push must not need new Gmail permissions without telling the owner.

@@ -67,6 +67,18 @@ bank's alerts; nothing else in that mailbox is searched or sent.
 5. Past alerts: run `importTwoYears` once. The 5-minute sync works through them.
 6. The app's Settings shows a separate **BCA** row with its own last sync.
 
+## Updates pushed from GitHub (no pasting)
+The **Apps Script** workflow (.github/workflows/apps-script.yml) pushes `Code.gs` to the
+project named "Expense Tracker connector" (main account) and "Expense Tracker BCA" (second
+account, created if missing) whenever apps-script/ changes, or on demand (Actions → Apps Script →
+Run workflow). It uses clasp tokens stored only as secrets in the GitHub environment
+`apps-script`: `CLASPRC_MAIN` and `CLASPRC_BIZ` (the contents of `~/.clasprc.json` after
+`npx @google/clasp@3.4.1 login` in that account, with the Apps Script API turned on at
+script.google.com/home/usersettings). Optional environment variables `SCRIPT_ID_MAIN` /
+`SCRIPT_ID_BIZ` pick a project by id instead of by name. Script properties and the timer are
+not touched by a push. Revoke at myaccount.google.com/permissions → "clasp – The Apps Script
+CLI" → Remove access, and delete the secrets.
+
 ## Check it is working
 - `dryRun` lists what the script would scan from the last day (sends nothing).
 - **Executions** (left sidebar, ▶ list icon) shows each 5-minute run.
