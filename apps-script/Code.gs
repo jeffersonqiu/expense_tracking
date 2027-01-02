@@ -11,7 +11,7 @@
  *   3. Run `install` once and approve the permissions
  */
 
-var SCRIPT_VERSION = '1.2.0';
+var SCRIPT_VERSION = '1.2.1';
 var LABEL_NAME = 'Expense Tracker';   // Gmail label for emails identified as spending
 var BATCH_SIZE = 10;               // emails per request (keeps each request well under Vercel's 60 s limit)
 var MAX_RUN_MS = 4.5 * 60 * 1000;  // stay under Apps Script's 6-minute limit
@@ -71,6 +71,29 @@ function startBackfill(months) {
   var p = PropertiesService.getScriptProperties();
   p.setProperty('BACKFILL_FROM', String(now - (months || 12) * 31 * 86400));
   p.setProperty('BACKFILL_UNTIL', p.getProperty('CURSOR') || String(now));
+  console.log('Backfill set: ' + new Date(Number(p.getProperty('BACKFILL_FROM')) * 1000).toISOString() +
+    ' .. ' + new Date(Number(p.getProperty('BACKFILL_UNTIL')) * 1000).toISOString() + '. The next sync starts it.');
+}
+
+/**
+ * Manual check: how many emails the search finds per month over the last 2 years, and
+ * where the backfill is. Sends nothing.
+ */
+function backfillCheck() {
+  var p = PropertiesService.getScriptProperties();
+  var from = p.getProperty('BACKFILL_FROM');
+  console.log(from ? 'Backfill running, at ' + new Date(Number(from) * 1000).toISOString() : 'No backfill running.');
+  var now = new Date();
+  for (var i = 23; i >= 0; i--) {
+    var a = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    var b = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+    var q = search_() + ' after:' + Math.floor(a.getTime() / 1000) + ' before:' + Math.floor(b.getTime() / 1000);
+    var n = 0;
+    GmailApp.search(q, 0, 100).forEach(function (t) {
+      t.getMessages().forEach(function (m) { if (m.getDate() >= a && m.getDate() < b) n++; });
+    });
+    if (n) console.log(Utilities.formatDate(a, 'UTC', 'yyyy-MM') + ': ' + n);
+  }
 }
 
 /** Imports the last 24 months. Run once from the function dropdown. */
@@ -90,14 +113,18 @@ function sync() {
     // Backfill in the remaining time, oldest first, one week per step.
     var from = Number(p.getProperty('BACKFILL_FROM') || 0);
     var until = Number(p.getProperty('BACKFILL_UNTIL') || 0);
+    var sentBack = 0;
     while (from && from < until && Date.now() - started < MAX_RUN_MS) {
       var to = Math.min(from + 7 * 86400, until);
       var b = sendRange_(from, to, started);
-      if (!b.ok) break;
+      if (!b.ok) { console.warn('Backfill paused at ' + new Date(from * 1000).toISOString() + ' (send failed; retried next run)'); break; }
+      sentBack += b.sent || 0;
       from = to;
       p.setProperty('BACKFILL_FROM', String(from));
     }
+    if (from) console.log('Backfill: ' + sentBack + ' emails sent, now at ' + new Date(Math.min(from, until) * 1000).toISOString());
     if (from && from >= until) {
+      console.log('Backfill done.');
       p.deleteProperty('BACKFILL_FROM');
       p.deleteProperty('BACKFILL_UNTIL');
     }
@@ -141,7 +168,7 @@ function sendRange_(after, before, started) {
   var last = flush_(batch, scanned);
   ok = last.ok;
   maxDate = Math.max(maxDate, last.maxDate);
-  return { ok: ok, maxDate: maxDate };
+  return { ok: ok, maxDate: maxDate, sent: scanned };
 }
 
 function toPayload_(m, thread) {
